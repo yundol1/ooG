@@ -5104,7 +5104,9 @@ document.addEventListener('DOMContentLoaded', () => {
               .concat(rows.map((g) => `
                 <button class="region-gu ${sigunguId === g.sigunguId ? 'active' : ''}" data-find-azit-sigungu="${g.sigunguId}"
                         type="button" aria-pressed="${sigunguId === g.sigunguId}">${escapeHtml(g.name)}</button>`)).join('')
-            : '<p class="azit-empty">권역(시·도)을 먼저 골라 주세요.</p>';
+            : `<p class="azit-empty">${line !== 'all'
+              ? `${escapeHtml(line)} 역만 모아 봤어요 · 권역을 고르면 그 권역으로 좁혀요`
+              : '권역(시·도)을 먼저 골라 주세요.'}</p>`;
         }
 
         const sel = s2.hangoutId !== 'all' ? store.findAzit(s2.hangoutId) : null;
@@ -5124,7 +5126,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const total = query ? store.getHangouts({ query }).length : 0;   /* 988곳 한 번 훑기(~7ms) */
         el.findHangoutSigungu.innerHTML = query
           ? `<p class="azit-empty">'${escapeHtml(query)}' · 전국 아지트 ${total}곳에서 찾았어요</p>`
-          : '<p class="azit-empty">권역(시·도)을 먼저 골라 주세요.</p>';
+          : (line !== 'all'
+            ? `<p class="azit-empty">${escapeHtml(line)} 역만 모아 봤어요 · 권역을 고르면 그 권역으로 좁혀요</p>`
+            : '<p class="azit-empty">권역(시·도)을 먼저 골라 주세요.</p>');
       }
       /* v40.1 — 노선 칩 줄(목록만 다시 그릴 때도 활성 상태를 맞춘다). */
       if (listOnly && el.findHangoutLines) {
@@ -5135,11 +5139,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const limit = s2.hangoutLimit || FIND_AZIT_PAGE;
         const oldTop = el.findHangoutList.scrollTop;
         const oldH = el.findHangoutList.scrollHeight;
+        /* v40.1 — 노선과 권역은 함께 걸린다(9호선 + 서울). 검색어가 있으면 권역을 넘어 전국에서 찾는다. */
         let rows = store.getHangouts({
           query,
           line,
-          sidoId: (query || line !== 'all') ? 'all' : (sidoId || 'all'),
-          sigunguId: (query || line !== 'all') ? 'all' : (sigunguId || 'all'),
+          sidoId: query ? 'all' : (sidoId || 'all'),
+          sigunguId: query ? 'all' : (sigunguId || 'all'),
           limit: limit + 1
         });
         const whole = !sidoId && !sigunguId;
@@ -5159,6 +5164,11 @@ document.addEventListener('DOMContentLoaded', () => {
                  <span class="azit-row-meta">${limit}곳까지 봤어요 · 이름으로 찾으면 더 빨라요</span></span>
              </button>`
           : '';
+        const lineEmpty = !rows.length
+          ? `<p class="azit-empty">${line !== 'all'
+            ? `${escapeHtml(line)} 역이 이 권역에는 없어요 · 권역을 '전체'로 바꿔 보세요`
+            : '보여 줄 아지트가 없어요'}</p>`
+          : '';
         el.findHangoutList.innerHTML = head + rows.map((h) => `
           <button class="azit-row ${s2.hangoutId === h.id ? 'active' : ''}" data-find-hangout-pick="${h.id}"
                   type="button" aria-pressed="${s2.hangoutId === h.id}">
@@ -5169,7 +5179,7 @@ document.addEventListener('DOMContentLoaded', () => {
             </span>
             ${h.isMyArea ? '<span class="azit-row-mine">내 동네</span>' : ''}
             <span class="azit-row-check" aria-hidden="true">${s2.hangoutId === h.id ? ic('check') : ''}</span>
-          </button>`).join('') + moreRow;
+          </button>`).join('') + lineEmpty + moreRow;
         /* 더 보기 — **새로 붙은 첫 줄을 목록 맨 위로** 올린다(이어서 읽는 자리).
            검색은 늘 맨 위부터, 그 밖의 다시 그리기는 보던 자리를 지킨다. */
         if (typeof options.startAt === 'number') {
