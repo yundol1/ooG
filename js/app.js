@@ -21582,6 +21582,8 @@ document.addEventListener('DOMContentLoaded', () => {
       return res;
     }
     closeModal(gpModalNode);
+    /* v40.1 — 모임장 기기라면 카드에 실리는 미리보기(memberPreview)도 그 자리에서 맞춘다. */
+    try { store.syncGroupMemberPreview(gid); } catch (e) { /* 모임장이 아니면 넘어간다 */ }
     afterGroupProfileChange(gid);
     const any = photos.length || nick;
     showToast(any
