@@ -1363,7 +1363,7 @@
               </div>
               <div class="cover-focal-card" id="create-group-focal-card" aria-hidden="true"><img alt=""></div>
               <input type="range" class="cover-focal-range" id="create-group-focal-range" min="0" max="100" step="1" value="50"
-                     aria-label="대표 사진의 위아래 위치" aria-describedby="create-group-focal-value">
+                     aria-label="대표 사진의 위아래 위치" aria-valuetext="가운데" aria-describedby="create-group-focal-value">
             </div>
 
           </section>
@@ -2114,7 +2114,7 @@
             <span class="gp-photos-title">이 모임에서 쓸 사진</span>
             <span class="gp-photos-count" id="gp-photo-count">0/4</span>
           </div>
-          <div class="gp-photo-grid" id="gp-photo-grid"><!-- JS --></div>
+          <div class="gp-photo-grid" id="gp-photo-grid" role="group" aria-label="이 모임에서 쓸 사진 (최대 4장)"><!-- JS --></div>
           <p class="gp-hint" id="gp-photo-hint">첫 번째 사진이 이 모임의 대표 사진이 돼요.</p>
         </div>
 

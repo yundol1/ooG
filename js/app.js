@@ -7993,7 +7993,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 <img src="${escapeHtml(coverFace.photoUrl)}" alt="" style="object-position:center ${store.getGroupFocalY(gid)}%">
               </div>
               <input type="range" class="cover-focal-range" id="gs-focal-range" min="0" max="100" step="1"
-                     value="${store.getGroupFocalY(gid)}" aria-label="모임 대표 사진의 위아래 위치" aria-describedby="gs-focal-value">
+                     value="${store.getGroupFocalY(gid)}" aria-label="모임 대표 사진의 위아래 위치"
+                     aria-valuetext="${focalLabelText(store.getGroupFocalY(gid))}" aria-describedby="gs-focal-value">
             </div>` : ''}
           </div>
           <label class="gs-field">
@@ -9529,6 +9530,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (card) card.style.objectPosition = `center ${v}%`;
       const val = $('#gs-focal-value');
       if (val) val.textContent = focalLabelText(v);
+      range.setAttribute('aria-valuetext', focalLabelText(v));
       if (!save) return;
       const res = store.setGroupPhotoFocalY(gid, v);
       if (!res.ok) { showToast('사진 위치를 저장하지 못했어요', 'warning'); return; }
@@ -16189,7 +16191,10 @@ document.addEventListener('DOMContentLoaded', () => {
         img.style.objectPosition = `center ${focal}%`;
       }
       const range = $('#create-group-focal-range');
-      if (range && document.activeElement !== range) range.value = String(focal);
+      if (range) {
+        if (document.activeElement !== range) range.value = String(focal);
+        range.setAttribute('aria-valuetext', focalLabelText(focal));
+      }
       const val = $('#create-group-focal-value');
       if (val) val.textContent = focalLabelText(focal);
     }
@@ -17564,6 +17569,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (img) img.style.objectPosition = `center ${v}%`;
       const val = $('#create-group-focal-value');
       if (val) val.textContent = focalLabelText(v);
+      range.setAttribute('aria-valuetext', focalLabelText(v));
     };
     range.addEventListener('input', () => { apply(); queueCreateDraftSave(); });
     range.addEventListener('change', () => { apply(); queueCreateDraftSave(); });
