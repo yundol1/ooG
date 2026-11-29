@@ -544,6 +544,8 @@
                 avatarText: mineProf ? mineProf.avatarText : '',
                 gradient: mineProf ? mineProf.gradient : null,
                 photoUrl: (memb && memb.photoUrl) || null,
+                /* v40.1 — 모임 전용 사진 여러 장(첫 장이 대표). */
+                photos: (memb && Array.isArray(memb.photos) && memb.photos.length) ? memb.photos : undefined,
                 profileAsked: !!(memb && memb.profileAsked),
                 joinedAt: null
               }
@@ -828,27 +830,39 @@
     for (const gid of joined) {
       const row = rent[gid] && rent[gid][meId];
       if (!row) continue;
-      const url = String(row.photoUrl || '');
-      if (/^data:image\//.test(url)) {
-        const up = await uploadPhoto(url, 'avatars', 'group-profile');
+      /* v40.1 — 사진 여러 장(최대 4장). 첫 장이 그 모임의 대표 사진이다. */
+      const photos = (store2.normalizeGroupProfilePhotos
+        ? store2.normalizeGroupProfilePhotos(
+          Array.isArray(row.photos) && row.photos.length
+            ? row.photos : (row.photoUrl ? [{ url: row.photoUrl, path: row.photoPath || null }] : []))
+        : (Array.isArray(row.photos) ? row.photos : []));
+      const before = photos.map((p) => p.path).filter(Boolean);
+      for (let i = 0; i < photos.length; i += 1) {
+        const p = photos[i];
+        if (!/^data:image\//.test(String(p.url || ''))) {
+          if (!p.path) {
+            const path = pathFromPublicUrl('avatars', p.url);
+            if (path) { p.path = path; changed += 1; }
+          }
+          continue;
+        }
+        const up = await uploadPhoto(p.url, 'avatars', 'group-profile');
         if (!up.ok) continue;                 /* 오프라인 — data URL 그대로, 다음 저장에서 다시 */
-        if (row.photoPath && row.photoPath !== up.path) await deleteObjects('avatars', [row.photoPath]);
-        row.photoUrl = up.url;
-        row.photoPath = up.path;
+        p.url = up.url;
+        p.path = up.path;
         changed += 1;
-      } else if (!url) {
-        if (row.photoPath) {
-          await deleteObjects('avatars', [row.photoPath]);
-          row.photoPath = null;
-          changed += 1;
-        }
-      } else {
-        const path = pathFromPublicUrl('avatars', url);
-        if (path && row.photoPath !== path) {
-          if (row.photoPath) await deleteObjects('avatars', [row.photoPath]);
-          row.photoPath = path;
-          changed += 1;
-        }
+      }
+      /* 더는 쓰지 않는 사진 파일 정리 — 지운 장·바뀐 장의 옛 파일. */
+      const keep = new Set(photos.map((p) => p.path).filter(Boolean));
+      const stale = before.filter((p) => !keep.has(p));
+      if (stale.length) { await deleteObjects('avatars', stale); changed += 1; }
+      const first = photos[0] || { url: '', path: null };
+      if (row.photoUrl !== (first.url || '') || (row.photoPath || null) !== (first.path || null)
+        || JSON.stringify(row.photos || []) !== JSON.stringify(photos)) {
+        row.photos = photos;
+        row.photoUrl = first.url || '';
+        row.photoPath = first.path || null;
+        changed += 1;
       }
     }
     if (changed) { try { store2.saveState(); } catch (e) { /* 저장 실패가 동기화를 막지 않는다 */ } }
@@ -866,7 +880,12 @@
     const rent = st.groupMembership || {};
     (u.joinedGroupIds || []).forEach((gid) => {
       const row = rent[gid] && rent[gid][meId || currentUserId()];
-      if (row) add('avatars', row.photoPath || pathFromPublicUrl('avatars', row.photoUrl));
+      if (!row) return;
+      add('avatars', row.photoPath || pathFromPublicUrl('avatars', row.photoUrl));
+      /* v40.1 — 모임 전용 사진 여러 장도 모두 남긴다. */
+      (Array.isArray(row.photos) ? row.photos : []).forEach((p) => {
+        if (p) add('avatars', p.path || pathFromPublicUrl('avatars', p.url));
+      });
     });
     ((u.album && u.album.public) || []).forEach((p) => {
       if (p) add('public-photos', p.cloudPath || pathFromPublicUrl('public-photos', p.url));
@@ -1571,6 +1590,8 @@
         st.groupMembership[m.group_id][me.id] = Object.assign({}, cur, {
           nickname: d.nickname !== undefined ? d.nickname : cur.nickname,
           photoUrl: d.photoUrl !== undefined ? d.photoUrl : cur.photoUrl,
+          /* v40.1 — 모임 전용 사진 여러 장(첫 장이 대표). 서버 값이 있으면 그것을 쓴다. */
+          photos: Array.isArray(d.photos) && d.photos.length ? d.photos : cur.photos,
           profileAsked: d.profileAsked === true || cur.profileAsked === true
         });
       });

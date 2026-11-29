@@ -33,7 +33,7 @@
   <!-- ===== PWA (Sprint 5) — 홈 화면에 추가 · 앱처럼 실행 ===== -->
   <link rel="manifest" href="manifest.json">
   <!-- v39.9 (#27907) — 기기에 남은 옛 JS 를 알아채기 위한 표식(version.json 과 짝) -->
-  <meta name="oog-version" content="v40.0">
+  <meta name="oog-version" content="v40.1">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -43,7 +43,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2310B981'/%3E%3Ctext x='32' y='42' font-family='sans-serif' font-size='30' font-weight='800' fill='white' text-anchor='middle'%3EooG%3C/text%3E%3C/svg%3E">
   <meta name="description" content="ooG(우그) - 취미로 이어지는 사람과 모임">
   <title>ooG(우그) - 취미로 이어지는 사람과 모임</title>
-  <link rel="stylesheet" href="css/style.css?v=40.0">
+  <link rel="stylesheet" href="css/style.css?v=40.1">
 </head>
 <body>
   <noscript>
@@ -222,7 +222,7 @@
             <!-- 정렬·성격 칩 -->
             <div class="home-rec-chips" id="home-rec-chips" role="group" aria-label="추천 정렬"><!-- JS --></div>
 
-            <!-- 접힘 상자 — v40.0: 그룹은 둘째 줄(3·4번째), 일정은 3번째가 반쯤 보이며 아래로 흐려진다
+            <!-- 접힘 상자 — v40.1: 그룹은 둘째 줄(3·4번째), 일정은 3번째가 반쯤 보이며 아래로 흐려진다
                  · 버튼은 화살표만(더 보기/접기 글자 없음) -->
             <div class="home-rec-collapse is-collapsed" id="home-rec-collapse">
               <div class="home-recommend-grid" id="home-recommend-grid" aria-live="polite"><!-- JS --></div>
@@ -1354,6 +1354,17 @@
                 <button class="cover-pick-btn ghost" id="btn-create-group-cover-remove" type="button" hidden>사진 지우기</button>
               </div>
             </div>
+            <!-- v40.1 (Sprint 38) — 사진의 **세로 초점**을 위아래로 옮긴다. 카드(4:3)에 깔 때
+                 위·아래 어디를 보여 줄지 이 자리에서 바로 본다. -->
+            <div class="cover-focal" id="create-group-focal" hidden>
+              <div class="cover-focal-head">
+                <span class="cover-focal-title">카드에 보이는 위치</span>
+                <span class="cover-focal-value" id="create-group-focal-value">가운데</span>
+              </div>
+              <div class="cover-focal-card" id="create-group-focal-card" aria-hidden="true"><img alt=""></div>
+              <input type="range" class="cover-focal-range" id="create-group-focal-range" min="0" max="100" step="1" value="50"
+                     aria-label="대표 사진의 위아래 위치" aria-describedby="create-group-focal-value">
+            </div>
 
           </section>
 
@@ -1375,6 +1386,8 @@
               <button class="azit-search-clear hide" id="create-group-azit-clear" type="button" aria-label="검색어 지우기">&times;</button>
             </div>
             <p class="wizard-panel-lead" id="create-group-hangout-lead"></p>
+            <!-- v40.1 (Sprint 38) — 노선 칩 줄(가로 스크롤). 누르면 그 노선의 역만 모아 본다. -->
+            <div class="azit-line-chips" id="create-group-azit-lines" role="group" aria-label="노선 고르기"><!-- JS --></div>
             <div class="azit-chosen" id="create-group-azit-chosen"><!-- JS --></div>
             <div class="azit-list" id="create-group-azit-list" aria-live="polite"><!-- JS --></div>
           </section>
@@ -1469,6 +1482,8 @@
           </span>
           <button class="azit-search-clear hide" id="find-hangout-clear" type="button" aria-label="검색어 지우기">&times;</button>
         </div>
+        <!-- v40.1 (Sprint 38) — 노선 칩 줄 -->
+        <div class="azit-line-chips" id="find-hangout-lines" role="group" aria-label="노선 고르기"><!-- JS --></div>
         <div class="azit-list" id="find-hangout-list" aria-live="polite"><!-- JS --></div>
       </div>
     </div>
@@ -2093,6 +2108,16 @@
         </div>
         <input type="file" id="gp-photo-input" accept="image/*" hidden>
 
+        <!-- v40.1 (Sprint 38) — 모임 전용 사진 여러 장(최대 4장 · 첫 장이 대표). -->
+        <div class="gp-photos" id="gp-photos">
+          <div class="gp-photos-head">
+            <span class="gp-photos-title">이 모임에서 쓸 사진</span>
+            <span class="gp-photos-count" id="gp-photo-count">0/4</span>
+          </div>
+          <div class="gp-photo-grid" id="gp-photo-grid"><!-- JS --></div>
+          <p class="gp-hint" id="gp-photo-hint">첫 번째 사진이 이 모임의 대표 사진이 돼요.</p>
+        </div>
+
         <div class="gp-fields">
           <label class="gp-field">
             <span class="gs-field-label">이 모임에서 쓸 이름 <span class="gp-optional">(비우면 그대로)</span></span>
@@ -2321,10 +2346,10 @@
     </div>
   </div>
 
-  <script src="js/icons.js?v=40.0"></script>
-  <script src="js/store.js?v=40.0"></script>
-  <script src="js/api.js?v=40.0"></script>
-  <script src="js/cloud.js?v=40.0"></script>
-  <script src="js/app.js?v=40.0"></script>
+  <script src="js/icons.js?v=40.1"></script>
+  <script src="js/store.js?v=40.1"></script>
+  <script src="js/api.js?v=40.1"></script>
+  <script src="js/cloud.js?v=40.1"></script>
+  <script src="js/app.js?v=40.1"></script>
 </body>
 </html>

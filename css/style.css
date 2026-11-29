@@ -28698,3 +28698,171 @@ body.is-photo-crop { overflow: hidden; }
 #tab-explore.is-searching #explore-profile-publish,
 #tab-explore.is-searching #hot-strip { display: none !important; }
 #tab-explore.is-searching .explore-head { margin-bottom: 6px; }
+
+/* ============================================================================
+ * v40.1 (38일차 · Sprint 38) — 아지트 노선 칩 · 모임 대표 사진 세로 초점 ·
+ *                                모임 전용 사진 여러 장(최대 4장)
+ * ============================================================================ */
+/* ① 노선 칩 줄 — 권역 칩과 나란히, 따로 한 줄(가로 스크롤). */
+.azit-line-chips {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 0 0 8px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.azit-line-chips::-webkit-scrollbar { display: none; height: 0; }
+.ob-azit .azit-line-chips { margin: 0 0 6px; }
+.azit-line-chip { padding: 0 12px; }
+.azit-line-chip.active { font-weight: var(--fw-label); }
+
+/* ② 대표 사진의 세로 초점 — 카드(4:3)에 깔린 모습을 그 자리에서 본다. */
+.cover-focal,
+.gs-focal {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--divider);
+}
+.gs-focal { flex: 1 1 100%; }
+.gs-cover-edit { flex-wrap: wrap; }
+.cover-focal[hidden] { display: none; }
+.cover-focal-head,
+.gs-focal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cover-focal-title,
+.gs-focal-title { font-size: var(--fs-caption); font-weight: var(--fw-label); color: var(--text-sub); }
+.cover-focal-value,
+.gs-focal-value { font-size: var(--fs-caption); font-weight: var(--fw-meta); color: var(--green-text); }
+.cover-focal-card,
+.gs-focal-card {
+  position: relative;
+  width: 100%;
+  max-width: 240px;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--bg-subtle);
+}
+.cover-focal-card img,
+.gs-focal-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cover-focal-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 44px;
+  background: transparent;
+  touch-action: pan-y;
+}
+.cover-focal-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--divider);
+}
+.cover-focal-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  margin-top: -11px;
+  border-radius: 50%;
+  border: 2px solid var(--bg-base);
+  background: var(--green);
+  box-shadow: 0 2px 6px rgba(6, 78, 59, 0.28);
+}
+.cover-focal-range::-moz-range-track { height: 4px; border-radius: 999px; background: var(--divider); }
+.cover-focal-range::-moz-range-thumb {
+  width: 22px; height: 22px; border: 2px solid var(--bg-base);
+  border-radius: 50%; background: var(--green);
+}
+
+/* ③ 모임 전용 사진 여러 장 — 2×2 칸. 첫 칸에 '대표' 표시.
+   · 사진 아래 44px 줄에 ‹ › ×(손가락 하한 44px) — 사진을 가리지 않는다. */
+.gp-photos { margin: 12px 0 4px; padding: 0 14px; }
+.gp-photos-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.gp-photos-title { font-size: var(--fs-small); font-weight: var(--fw-label); color: var(--text-strong); }
+.gp-photos-count { font-size: var(--fs-caption); font-weight: var(--fw-meta); color: var(--text-muted); }
+.gp-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.gp-photo-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--bg-subtle);
+  border: 1px solid var(--divider);
+}
+.gp-photo-cell.is-cover { border-color: var(--green); box-shadow: 0 0 0 2px var(--green-soft); }
+.gp-photo-thumb { position: relative; display: block; aspect-ratio: 1; }
+.gp-photo-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.gp-photo-badge {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(8, 20, 14, 0.62);
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: var(--fw-label);
+  line-height: 20px;
+  text-align: center;
+}
+.gp-photo-cell.is-cover .gp-photo-badge { background: var(--green); }
+.gp-photo-acts {
+  display: flex;
+  border-top: 1px solid var(--divider);
+  background: var(--bg-base);
+}
+.gp-photo-btn {
+  flex: 1 1 0;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+.gp-photo-btn + .gp-photo-btn { border-left: 1px solid var(--divider); }
+.gp-photo-btn.is-danger { color: var(--red); font-size: 17px; }
+.gp-photo-btn:disabled { opacity: 0.3; cursor: default; }
+.gp-photo-add {
+  min-height: 132px;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 1px dashed var(--green-soft-border, var(--border));
+  border-radius: 12px;
+  background: var(--bg-base);
+  color: var(--green-text);
+  cursor: pointer;
+}
+.gp-photo-add-plus { font-size: 22px; font-weight: 700; line-height: 1; }
+.gp-photo-add-label { font-size: var(--fs-caption); font-weight: var(--fw-label); }
+.gp-hint { margin: 6px 0 0; font-size: var(--fs-caption); font-weight: var(--fw-meta); color: var(--text-muted); }

@@ -710,6 +710,10 @@ document.addEventListener('DOMContentLoaded', () => {
     createGroupAzitSearch: $('#create-group-azit-search'),
     createGroupAzitClear: $('#create-group-azit-clear'),
     createGroupAzitChosen: $('#create-group-azit-chosen'),
+    /* v40.1 — 아지트 노선 칩 줄 · 대표 사진 초점 슬라이더 */
+    createGroupAzitLines: $('#create-group-azit-lines'),
+    createGroupFocal: $('#create-group-focal'),
+    createGroupFocalCard: $('#create-group-focal-card'),
     /* H2 — 6단계 위자드(취미 대분류 · 크롭 · 지역 · 아지트 · 기본값 · 요약 · 임시저장) */
     createGroupCats: $('#create-group-cats'),
     createGroupHobbyPicked: $('#create-group-hobby-picked'),
@@ -749,6 +753,7 @@ document.addEventListener('DOMContentLoaded', () => {
     findHangoutSearch: $('#find-hangout-search'),
     findHangoutClear: $('#find-hangout-clear'),
     findHangoutList: $('#find-hangout-list'),
+    findHangoutLines: $('#find-hangout-lines'),
     findHangoutCurrent: $('#find-hangout-current'),
     feedCommentModal: $('#feed-comment-modal'),
     feedCommentSub: $('#feed-comment-sub'),
@@ -3196,10 +3201,14 @@ document.addEventListener('DOMContentLoaded', () => {
   function groupCoverVisual(group, variant) {
     const preset = group.coverIconPreset || null;
     const img = group.coverImage || {};
-    const circle = group.coverCircle || img.circle || null;
-    const card = group.photoUrl || img.card || circle || null;
+    /* v40.1 (38일차) — '대표 사진' 하나로 통일했다. 예전에 카드(4:3)와 원형(1:1)이
+       따로 있던 자리는 모두 이 한 장을 본다(카드는 세로 초점으로 잘라 쓴다). */
+    const rep = group.coverCircle || img.circle || img.card || group.photoUrl || null;
+    const focalY = store.getGroupFocalY ? store.getGroupFocalY(group) : 50;
     return {
-      photoUrl: variant === 'circle' ? (circle || card) : card,
+      photoUrl: rep,
+      focalY,
+      objectPosition: `center ${focalY}%`,
       preset,
       tone: (preset && preset.tone) || store.getHobbyTone(group.hobbyId || group.category)
     };
@@ -3433,7 +3442,7 @@ document.addEventListener('DOMContentLoaded', () => {
                aria-label="${escapeHtml(g.name)} · ${joined ? '내 모임 열기' : '모임 둘러보기'}">
         <div class="group-card-cover">
           ${vis.photoUrl
-            ? `<img class="group-card-photo" src="${escapeHtml(vis.photoUrl)}" alt="" loading="lazy" decoding="async">`
+            ? `<img class="group-card-photo" src="${escapeHtml(vis.photoUrl)}" style="object-position:center ${vis.focalY}%" alt="" loading="lazy" decoding="async">`
             : `<span class="group-card-tile" aria-hidden="true">${groupNameFace(g.name)}</span>`}
           ${item.isLeader ? '<span class="group-card-badge">모임장</span>' : ''}
           ${groupCardFacesHTML(g, 3)}
@@ -5052,6 +5061,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const s2 = findState();
       s2.hangoutQuery = '';
       s2.hangoutLimit = FIND_AZIT_PAGE;
+      s2.azitLine = 'all';
       s2.azitSidoDraft = s2.sidoId && s2.sidoId !== 'all' ? s2.sidoId : 'all';
       s2.azitSigunguDraft = s2.sigunguId && s2.sigunguId !== 'all' ? s2.sigunguId : 'all';
       if (el.findHangoutSearch) el.findHangoutSearch.value = '';
@@ -5073,6 +5083,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const sidoRow = sidoId ? store.getRegionSido().find((x) => x.id === sidoId) : null;
       const area = sigunguId ? store.findSigungu(sigunguId) : null;
       const query = s2.hangoutQuery || '';
+      const line = s2.azitLine || 'all';
       if (el.findHangoutClear) el.findHangoutClear.classList.toggle('hide', !query);
 
       if (!listOnly) {
@@ -5097,9 +5108,14 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const sel = s2.hangoutId !== 'all' ? store.findAzit(s2.hangoutId) : null;
+        /* v40.1 — 노선 칩 줄 */
+        if (el.findHangoutLines) {
+          el.findHangoutLines.innerHTML = azitLineChipsHTML(line, 'find');
+        }
         if (el.findHangoutCurrent) {
           el.findHangoutCurrent.textContent = sel ? sel.name
-            : (area ? `${area.name} 아지트` : (sidoRow ? `${sidoRow.short} 아지트` : '전체 아지트'));
+            : (line !== 'all' ? line
+              : (area ? `${area.name} 아지트` : (sidoRow ? `${sidoRow.short} 아지트` : '전체 아지트')));
         }
       }
 
@@ -5110,6 +5126,10 @@ document.addEventListener('DOMContentLoaded', () => {
           ? `<p class="azit-empty">'${escapeHtml(query)}' · 전국 아지트 ${total}곳에서 찾았어요</p>`
           : '<p class="azit-empty">권역(시·도)을 먼저 골라 주세요.</p>';
       }
+      /* v40.1 — 노선 칩 줄(목록만 다시 그릴 때도 활성 상태를 맞춘다). */
+      if (listOnly && el.findHangoutLines) {
+        el.findHangoutLines.innerHTML = azitLineChipsHTML(line, 'find');
+      }
 
       if (el.findHangoutList) {
         const limit = s2.hangoutLimit || FIND_AZIT_PAGE;
@@ -5117,14 +5137,15 @@ document.addEventListener('DOMContentLoaded', () => {
         const oldH = el.findHangoutList.scrollHeight;
         let rows = store.getHangouts({
           query,
-          sidoId: query ? 'all' : (sidoId || 'all'),
-          sigunguId: query ? 'all' : (sigunguId || 'all'),
+          line,
+          sidoId: (query || line !== 'all') ? 'all' : (sidoId || 'all'),
+          sigunguId: (query || line !== 'all') ? 'all' : (sigunguId || 'all'),
           limit: limit + 1
         });
-        if (!rows.length && !query) rows = store.getHangouts({ limit: limit + 1 });
+        const whole = !sidoId && !sigunguId;
+        if (!rows.length && !query && line === 'all') rows = store.getHangouts({ limit: limit + 1 });
         const more = rows.length > limit;
         rows = rows.slice(0, limit);
-        const whole = !sidoId && !sigunguId;
         const head = `<button class="azit-row ${s2.hangoutId === 'all' && !query ? 'active' : ''}" data-find-hangout-pick="all" type="button">
             <span class="azit-row-ic" aria-hidden="true">${ic('map')}</span>
             <span class="azit-row-text"><span class="azit-row-name">${whole ? '아지트 전체' : '이 권역 전체'}</span>
@@ -5193,6 +5214,18 @@ document.addEventListener('DOMContentLoaded', () => {
         s2.azitSigunguDraft = btn.dataset.findAzitSigungu || 'all';
         s2.hangoutLimit = FIND_AZIT_PAGE;
         renderFindHangoutSheet();
+      });
+    }
+    /* v40.1 — 노선 칩 — 그 노선의 역만(권역보다 노선이 먼저). */
+    if (el.findHangoutLines) {
+      el.findHangoutLines.addEventListener('click', (e) => {
+        const chip = e.target.closest('[data-find-azit-line]');
+        if (!chip) return;
+        const s2 = findState();
+        s2.azitLine = chip.dataset.findAzitLine || 'all';
+        s2.hangoutLimit = FIND_AZIT_PAGE;
+        renderFindHangoutSheet();
+        if (navigator.vibrate) navigator.vibrate(6);
       });
     }
     if (el.findHangoutSearch) {
@@ -7941,6 +7974,17 @@ document.addEventListener('DOMContentLoaded', () => {
                 ${hasCover ? '<button class="gs-link is-danger" type="button" data-gs-cover-clear="1">사진 지우기</button>' : ''}
               </div>
             </div>
+            ${hasCover ? `<div class="gs-focal">
+              <div class="gs-focal-head">
+                <span class="gs-focal-title">카드에 보이는 위치</span>
+                <span class="gs-focal-value" id="gs-focal-value">${focalLabelText(store.getGroupFocalY(gid))}</span>
+              </div>
+              <div class="gs-focal-card" id="gs-focal-card" aria-hidden="true">
+                <img src="${escapeHtml(coverFace.photoUrl)}" alt="" style="object-position:center ${store.getGroupFocalY(gid)}%">
+              </div>
+              <input type="range" class="cover-focal-range" id="gs-focal-range" min="0" max="100" step="1"
+                     value="${store.getGroupFocalY(gid)}" aria-label="모임 대표 사진의 위아래 위치" aria-describedby="gs-focal-value">
+            </div>` : ''}
           </div>
           <label class="gs-field">
             <span class="gs-field-label">모임 이름</span>
@@ -7962,8 +8006,6 @@ document.addEventListener('DOMContentLoaded', () => {
           </label>
           <div class="settings-group">
             ${gsRow({ label: '아지트', value: `${azits.length}곳 · ${azits.map((a) => a.name).join(', ').slice(0, 18)}`, action: 'data-gs-azit="1"', chev: true })}
-            <!-- v39.4 — 위 '대표 사진'(원형)과 헷갈리지 않게 '카드 표지'로 부른다(4:3 카드에 깔리는 사진). -->
-            ${gsRow({ label: '카드 표지', value: (store.getGroupCover(gid) || {}).custom ? '직접 고름' : '최근 사진', action: 'data-gs-cover="1"', chev: true })}
           </div>
           <label class="gs-field">
             <span class="gs-field-label">규칙</span>
@@ -7982,7 +8024,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <button class="btn-secondary gs-mini" type="submit">추가</button>
           </form>
           <p class="gs-note">말머리는 멤버가 글을 쓸 때 고를 수 있어요. 이미 올린 글의 태그는 그대로 남아요.</p>`)}
-        <p class="gs-note">아지트는 위 '아지트' 행에서, 카드 표지는 '카드 표지' 행에서 고를 수 있어요.</p>
+        <p class="gs-note">아지트는 위 '아지트' 행에서 고를 수 있어요. 대표 사진은 카드·원형·모임 홈에 모두 쓰여요.</p>
       </div>`;
   }
 
@@ -9465,6 +9507,30 @@ document.addEventListener('DOMContentLoaded', () => {
   if (groupSettingsBackNode) groupSettingsBackNode.addEventListener('click', groupSettingsBack);
   const groupSettingsScreenNode = $('#group-settings-screen');
   if (groupSettingsScreenNode) groupSettingsScreenNode.addEventListener('click', gsHandleClick);
+  /* v40.1 — 모임 대표 사진의 세로 초점(모임 정보 수정). 손을 때면 저장한다. */
+  if (groupSettingsScreenNode) {
+    const applyGsFocal = (e, save) => {
+      const range = e.target.closest('#gs-focal-range');
+      if (!range) return;
+      const gid = groupSettingsGroupId();
+      if (!gid) return;
+      const v = Math.min(100, Math.max(0, Math.round(Number(range.value) || 0)));
+      const card = $('#gs-focal-card img');
+      if (card) card.style.objectPosition = `center ${v}%`;
+      const val = $('#gs-focal-value');
+      if (val) val.textContent = focalLabelText(v);
+      if (!save) return;
+      const res = store.setGroupPhotoFocalY(gid, v);
+      if (!res.ok) { showToast('사진 위치를 저장하지 못했어요', 'warning'); return; }
+      const grp = store.getGroup(gid);
+      try { renderMyGroupsRail(); } catch (err) { /* noop */ }
+      try { renderFeed(); } catch (err) { /* noop */ }
+      try { if (grp) renderGroupHeader(grp); } catch (err) { /* noop */ }
+      showToast('사진 위치를 저장했어요');
+    };
+    groupSettingsScreenNode.addEventListener('input', (e) => applyGsFocal(e, false));
+    groupSettingsScreenNode.addEventListener('change', (e) => applyGsFocal(e, true));
+  }
   const groupSettingsFormNode = $('#group-settings-screen');
   if (groupSettingsFormNode) {
     groupSettingsFormNode.addEventListener('submit', (e) => {
@@ -10006,6 +10072,16 @@ document.addEventListener('DOMContentLoaded', () => {
         const chips = obField('ob-azit-metros');
         if (chips) chips.innerHTML = obAzitMetroChipsHTML();
         obAzitRepaint();
+        return;
+      }
+      /* v40.1 — 노선 칩 */
+      const obLine = target.closest('[data-ob-azit-line]');
+      if (obLine) {
+        ui.obAzitLine = obLine.dataset.obAzitLine || 'all';
+        ui.obAzitLimit = OB_AZIT_PAGE;
+        const chips = obField('ob-azit-lines');
+        if (chips) chips.innerHTML = azitLineChipsHTML(obAzitLineState(), 'ob');
+        obAzitRepaint({ toTop: true });
         return;
       }
       if (target.closest('[data-ob-azit-more]')) {
@@ -15091,6 +15167,9 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="azit-metro-chips" id="ob-azit-metros" role="group" aria-label="권역 고르기">
             ${obAzitMetroChipsHTML()}
           </div>
+          <div class="azit-line-chips" id="ob-azit-lines" role="group" aria-label="노선 고르기">
+            ${azitLineChipsHTML(obAzitLineState(), 'ob')}
+          </div>
           <div class="azit-list" id="ob-azit-list" role="listbox" aria-label="아지트 목록">
             ${obAzitRowsHTML('')}
           </div>
@@ -15109,6 +15188,12 @@ document.addEventListener('DOMContentLoaded', () => {
     return ui.obAzitMetro;
   }
 
+  /** v40.1 — 회원가입 아지트의 노선 칩 상태. */
+  function obAzitLineState() {
+    if (!ui.obAzitLine) ui.obAzitLine = 'all';
+    return ui.obAzitLine;
+  }
+
   /** 권역 칩 — '전체' + 아지트가 있는 권역(서울·수도권 / 부산·경남 …). */
   function obAzitMetroChipsHTML() {
     const active = obAzitMetroState();
@@ -15118,10 +15203,34 @@ document.addEventListener('DOMContentLoaded', () => {
     return chip('all', '전체') + metros.map((m) => chip(m.id, m.name)).join('');
   }
 
+  /**
+   * v40.1 (38일차 · Sprint 38) — **노선 칩 줄**. 아지트 피커마다 한 줄씩 따로 둔다.
+   *  · `1호선` 을 누르면 그 노선의 역만 목록에 남는다(검색어와 함께 쓰면 그 안에서 더 거른다).
+   *  · 칩 이름은 역 이름이 아니라 **노선 표에 있는 이름** 그대로다 — '1호선'이 '인천1호선'을
+   *    끌어오지 않는 규칙(v39.4 azitLineLabels)과 같다.
+   *  · 좌우로 밀어 보는 한 줄(가로 스크롤), 손가락 높이 44px.
+   */
+  function azitLineChipsHTML(active, kind) {
+    const id = active || 'all';
+    const lines = store.getHangoutLines ? store.getHangoutLines() : [];
+    /* 속성 이름은 화면마다 다르다 — 세 가지를 그대로 적어 둔다(정적 검사가 요소를 찾을 수 있게). */
+    const chip = (value, label, count) => {
+      const v = escapeHtml(value);
+      const tag = kind === 'create' ? `data-create-azit-line="${v}"`
+        : (kind === 'find' ? `data-find-azit-line="${v}"` : `data-ob-azit-line="${v}"`);
+      return `<button class="region-chip azit-line-chip ${id === value ? 'active' : ''}"
+        ${tag} type="button" aria-pressed="${id === value}"
+        aria-label="${escapeHtml(label)}${count ? ` · 역 ${count}곳` : ''}">${escapeHtml(label)}</button>`;
+    };
+    return chip('all', '노선 전체', 0)
+      + lines.map((l) => chip(l.id, l.label, l.count)).join('');
+  }
+
   /** 아지트 검색 결과 줄 — '아지트 선택 안 함' → 이름/권역/종류 → 내 동네 표시 → 체크. */
   function obAzitRowsHTML(query) {
     const q = String(query || '').trim();
     const metroId = obAzitMetroState();
+    const lineId = obAzitLineState();
     const limit = ui.obAzitLimit || OB_AZIT_PAGE;
     const selected = ((ui.onboardingDraft || {}).azitId) || '';
     const none = `
@@ -15139,14 +15248,16 @@ document.addEventListener('DOMContentLoaded', () => {
        경남 '가야역'이 맨 위에 온다. */
     const myArea = store.getMyArea();
     const preferSido = (!q && metroId === 'all') ? ((myArea && myArea.sidoId) || 'seoul') : null;
-    const rows = store.getHangouts({ query: q, metroId, limit: limit + 1, preferSido });
+    const rows = store.getHangouts({ query: q, metroId, line: lineId, limit: limit + 1, preferSido });
     const shown = rows.slice(0, limit);
     const more = rows.length > limit;
     if (!shown.length) {
       const where = metroId !== 'all' ? (store.getHangoutMetro(metroId) || {}).name || '' : '';
       return none + `<p class="azit-empty">${q
         ? `'${escapeHtml(q)}'에 맞는 아지트가 없어요. 역·학교 이름으로 다시 찾아보세요.`
-        : `${escapeHtml(where)}에는 아직 아지트가 없어요. 다른 권역을 골라 보세요.`}</p>`;
+        : (lineId !== 'all'
+          ? `${escapeHtml(lineId)}에는 아직 아지트가 없어요. 다른 노선을 골라 보세요.`
+          : `${escapeHtml(where)}에는 아직 아지트가 없어요. 다른 권역을 골라 보세요.`)}</p>`;
     }
     const list = none + shown.map((h) => `
       <button class="azit-row ${selected === h.id ? 'active' : ''}" data-ob-azit-row="${escapeHtml(h.id)}" type="button"
@@ -15958,7 +16069,7 @@ document.addEventListener('DOMContentLoaded', () => {
          manualHobby = 이용자가 직접 고름(추천이 덮지 않는다). */
       suggest: null, autoHobby: null, manualHobby: false,
       /* v34.2 — circle 이 곧 대표 이미지(원형). box 는 크롭 박스 위치·크기(스테이지 px). */
-      cover: { src: null, circle: null, card: null, presetId: null, box: null, zoom: 1, panX: 0, panY: 0, natW: 0, natH: 0 },
+      cover: { src: null, circle: null, card: null, presetId: null, box: null, zoom: 1, panX: 0, panY: 0, natW: 0, natH: 0, focalY: 50 },
       sidoId: my ? my.sidoId : 'seoul',
       sigunguId: my ? my.sigunguId : null,
       hangoutIds: [],
@@ -16051,6 +16162,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderCreateCover() {
     const d = ui.groupDraft;
     const c = d.cover || {};
+    const focal = Number.isFinite(Number(c.focalY)) ? Math.min(100, Math.max(0, Math.round(Number(c.focalY)))) : 50;
     if (el.createGroupCoverCircle) {
       el.createGroupCoverCircle.innerHTML = c.circle
         ? `<img class="cover-pick-img is-circle" src="${escapeHtml(c.circle)}" alt="원형 대표 이미지 미리보기">`
@@ -16058,6 +16170,29 @@ document.addEventListener('DOMContentLoaded', () => {
       el.createGroupCoverCircle.classList.toggle('has-photo', !!c.circle);
     }
     if (el.createGroupCoverRemove) el.createGroupCoverRemove.hidden = !(c.circle || c.src);
+    /* v40.1 — 사진이 있을 때만 '카드에 보이는 위치'(세로 초점)를 연다. */
+    if (el.createGroupFocal) el.createGroupFocal.hidden = !c.circle;
+    if (c.circle && el.createGroupFocalCard) {
+      const img = el.createGroupFocalCard.querySelector('img');
+      if (img) {
+        if (!img.getAttribute('src')) img.src = c.circle;
+        img.style.objectPosition = `center ${focal}%`;
+      }
+      const range = $('#create-group-focal-range');
+      if (range && document.activeElement !== range) range.value = String(focal);
+      const val = $('#create-group-focal-value');
+      if (val) val.textContent = focalLabelText(focal);
+    }
+  }
+
+  /** 세로 초점(0~100%)을 사람이 읽는 말로 — 짧게. */
+  function focalLabelText(y) {
+    const v = Math.min(100, Math.max(0, Math.round(Number(y) || 0)));
+    if (v <= 15) return '맨 위';
+    if (v < 40) return `위 ${v}%`;
+    if (v <= 60) return '가운데';
+    if (v < 85) return `아래 ${100 - v}%`;
+    return '맨 아래';
   }
 
   /* ------------------------------------------------ v38.5 — 풀스크린 원형 크롭
@@ -16554,6 +16689,8 @@ document.addEventListener('DOMContentLoaded', () => {
       c.card = url;
       c.src = null;
       c.box = null;
+      /* 새 사진 — 세로 초점은 가운데부터 다시 맞춘다. */
+      c.focalY = 50;
       closeCreateCrop();
       renderCreateCover();
       renderGroupWizard();
@@ -16783,20 +16920,32 @@ document.addEventListener('DOMContentLoaded', () => {
     const d = ui.groupDraft;
     const area = d.sigunguId ? store.findSigungu(d.sigunguId) : null;
     const query = d.azitQuery || '';
+    const line = ui.createAzitLine || 'all';
     const chosen = d.hangoutIds.map((id) => store.findAzit(id)).filter(Boolean);
     if (el.createGroupAzitSearch && el.createGroupAzitSearch.value !== query) {
       el.createGroupAzitSearch.value = query;
     }
     if (el.createGroupAzitClear) el.createGroupAzitClear.classList.toggle('hide', !query);
+    /* v40.1 — 노선 칩 줄 */
+    if (el.createGroupAzitLines) {
+      el.createGroupAzitLines.innerHTML = azitLineChipsHTML(line, 'create');
+    }
     if (el.createGroupHangoutLead) {
       const near = area ? store.getHangouts({ sigunguId: area.sigunguId }) : [];
-      el.createGroupHangoutLead.textContent = query
-        ? `'${query}'로 찾은 아지트 · ${d.hangoutIds.length}/3곳 골랐어요`
-        : (area
-          ? `${area.name} 근처 아지트를 먼저 보여드려요 · ${d.hangoutIds.length}/3곳 골랐어요`
-          : `아지트를 1~3곳 골라 주세요 · ${d.hangoutIds.length}/3곳`);
-      if (area && !near.length && !query) {
-        el.createGroupHangoutLead.textContent = `${area.name}에는 아직 아지트가 없어 가까운 곳부터 보여드려요 · ${d.hangoutIds.length}/3곳`;
+      const picked = `${d.hangoutIds.length}/3곳 골랐어요`;
+      if (line !== 'all') {
+        el.createGroupHangoutLead.textContent = query
+          ? `${line}에서 '${query}'로 찾은 아지트 · ${picked}`
+          : `${line} 역만 모아 봐요 · ${picked}`;
+      } else {
+        el.createGroupHangoutLead.textContent = query
+          ? `'${query}'로 찾은 아지트 · ${picked}`
+          : (area
+            ? `${area.name} 근처 아지트를 먼저 보여드려요 · ${picked}`
+            : `아지트를 1~3곳 골라 주세요 · ${picked}`);
+      }
+      if (area && !near.length && !query && line === 'all') {
+        el.createGroupHangoutLead.textContent = `${area.name}에는 아직 아지트가 없어 가까운 곳부터 보여드려요 · ${picked}`;
       }
     }
     if (el.createGroupAzitChosen) {
@@ -16814,7 +16963,10 @@ document.addEventListener('DOMContentLoaded', () => {
          v38.9 — 전국 역 900곳이 들어와 '먼저 200곳을 자르고 나서 정렬'하면 고른 구의 역이
          잘려 나갔다(성동구를 골라도 성수역이 목록에 없던 이유). 구·시·도로 **먼저 거른다**. */
       let rows;
-      if (query) {
+      if (line !== 'all') {
+        /* v40.1 — 노선 칩을 골랐으면 그 노선의 역만 모아 본다(고른 시·군·구보다 노선이 먼저다). */
+        rows = store.getHangouts({ query, line, limit: (ui.createAzitLimit || 40) + 1 });
+      } else if (query) {
         rows = store.getHangouts({ query, limit: (ui.createAzitLimit || 40) + 1 });
       } else {
         const inArea = d.sigunguId ? store.getHangouts({ sigunguId: d.sigunguId }) : [];
@@ -16845,7 +16997,11 @@ document.addEventListener('DOMContentLoaded', () => {
                <span class="azit-row-text"><span class="azit-row-name">더 보기</span>
                  <span class="azit-row-meta">${limit}곳까지 봤어요 · 이름·초성·노선으로 찾으면 더 빨라요</span></span>
              </button>` : '')
-        : `<p class="azit-empty">${query ? `'${escapeHtml(query)}'에 맞는 아지트가 없어요. 역 이름·초성(ㅅㄹ)·노선(2호선)으로 다시 찾아보세요.` : '보여 줄 아지트가 없어요.'}</p>`;
+        : `<p class="azit-empty">${query
+          ? `'${escapeHtml(query)}'에 맞는 아지트가 없어요. 역 이름·초성(ㅅㄹ)·노선(2호선)으로 다시 찾아보세요.`
+          : (line !== 'all'
+            ? `${escapeHtml(line)} 역이 아직 없어요. 다른 노선을 골라 보세요.`
+            : '보여 줄 아지트가 없어요.')}</p>`;
       /* v39.4 — 더 보기가 화면에 들어오면 이어서 붙인다(지연 로드). 버튼은 키보드용으로 남긴다. */
       watchAzitMore(el.createGroupAzitList.querySelector('[data-azit-more]'), () => {
         ui.createAzitLimit = (ui.createAzitLimit || 40) + 40;
@@ -17196,6 +17352,15 @@ document.addEventListener('DOMContentLoaded', () => {
     renderCreateHangouts();
     queueCreateDraftSave();
   });
+  /* v40.1 — 노선 칩 — 누르면 그 노선의 역만 모아 본다(검색어와 함께 쓰면 그 안에서 더 거른다). */
+  el.createGroupAzitLines && el.createGroupAzitLines.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-create-azit-line]');
+    if (!chip) return;
+    ui.createAzitLine = chip.dataset.createAzitLine || 'all';
+    ui.createAzitLimit = 40;
+    renderCreateHangouts();
+    if (navigator.vibrate) navigator.vibrate(6);
+  });
   el.createGroupAzitClear && el.createGroupAzitClear.addEventListener('click', () => {
     ui.groupDraft.azitQuery = '';
     ui.createAzitLimit = 40;
@@ -17363,7 +17528,7 @@ document.addEventListener('DOMContentLoaded', () => {
     e.target.value = '';
   });
   el.createGroupCoverRemove && el.createGroupCoverRemove.addEventListener('click', () => {
-    ui.groupDraft.cover = { src: null, circle: null, card: null, presetId: null, box: null, natW: 0, natH: 0 };
+    ui.groupDraft.cover = { src: null, circle: null, card: null, presetId: null, box: null, natW: 0, natH: 0, focalY: 50 };
     closeCreateCrop();
     renderCreateCover();
     renderGroupWizard();
@@ -17373,6 +17538,23 @@ document.addEventListener('DOMContentLoaded', () => {
     if (face) { queueGroupNameFit(); showToast('대표 사진을 지웠어요 · 모임 이름으로 보여요', 'info'); }
   });
   bindPhotoCrop();
+  /* v40.1 — 대표 사진의 세로 초점(카드 4:3 에 깔 때 위아래 위치). */
+  (() => {
+    const range = $('#create-group-focal-range');
+    if (!range) return;
+    const apply = () => {
+      const d = ui.groupDraft;
+      if (!d || !d.cover) return;
+      const v = Math.min(100, Math.max(0, Math.round(Number(range.value) || 0)));
+      d.cover.focalY = v;
+      const img = el.createGroupFocalCard && el.createGroupFocalCard.querySelector('img');
+      if (img) img.style.objectPosition = `center ${v}%`;
+      const val = $('#create-group-focal-value');
+      if (val) val.textContent = focalLabelText(v);
+    };
+    range.addEventListener('input', () => { apply(); queueCreateDraftSave(); });
+    range.addEventListener('change', () => { apply(); queueCreateDraftSave(); });
+  })();
   /* v40.0 — 주소가 죽은 아바타 사진은 파란 [?] 대신 이름 첫 글자로(한 곳에서 모든 <img> 를 받는다). */
   bindAvatarErrorFallback();
 
@@ -17419,6 +17601,7 @@ document.addEventListener('DOMContentLoaded', () => {
       region: d.sigunguId ? store.findSigungu(d.sigunguId) : null,
       hangoutIds: d.hangoutIds,
       coverImage: { circle: d.cover.circle, card: d.cover.card },
+      coverFocalY: d.cover.focalY == null ? 50 : d.cover.focalY,
       coverIconPresetId: d.cover.presetId,
       privacyType: d.privacyType,
       joinMode: d.privacyType === 'approval_private' ? 'approval' : 'open',
@@ -21229,9 +21412,62 @@ document.addEventListener('DOMContentLoaded', () => {
    *  · 저장하면 피드 글·댓글·멤버 명단·모임 채팅·모임 안 내정보·헤더 원형이 함께 바뀐다.
    * ======================================================================== */
   const gpModalNode = $('#group-profile-modal');
-  ui.gp = ui.gp || { groupId: null, photoUrl: '', nickname: '' };
+  ui.gp = ui.gp || { groupId: null, photos: [], nickname: '' };
+
+  const GP_PHOTO_MAX = 4;
 
   function gpNode(id) { return document.getElementById(id); }
+
+  /** 지금 고른 사진들 — 첫 장이 이 모임의 대표 사진이다. */
+  function gpPhotos() {
+    if (!Array.isArray(ui.gp.photos)) ui.gp.photos = [];
+    return ui.gp.photos;
+  }
+
+  /** 사진 목록이 바뀔 때마다 미리보기·목록·저장값을 한 번에 맞춘다. */
+  function gpSyncDerived() {
+    const photos = gpPhotos();
+    ui.gp.photoUrl = photos.length ? photos[0].url : '';
+    ui.gp.photoPath = photos.length ? (photos[0].path || null) : null;
+  }
+
+  /**
+   * v40.1 (38일차 · Sprint 38) — 모임 전용 사진 여러 장(최대 4장) 고르기·순서·지우기.
+   *  · 첫 장이 그 모임의 **대표 사진**(피드·멤버·채팅·내정보)이다.
+   *  · ↑↓ 대신 앞뒤 화살표로 옮긴다(손가락 44px) — 첫 칸으로 보내면 바로 대표가 된다.
+   */
+  function renderGroupProfilePhotos() {
+    const photos = gpPhotos();
+    const grid = gpNode('gp-photo-grid');
+    const count = gpNode('gp-photo-count');
+    if (count) count.textContent = `${photos.length}/${GP_PHOTO_MAX}`;
+    const hint = gpNode('gp-photo-hint');
+    if (hint) {
+      hint.textContent = photos.length
+        ? (photos.length === 1 ? '이 사진이 이 모임의 대표 사진이에요.' : '첫 번째 사진이 이 모임의 대표 사진이에요.')
+        : '첫 번째 사진이 이 모임의 대표 사진이 돼요.';
+    }
+    if (!grid) return;
+    const cells = photos.map((p, i) => `
+      <div class="gp-photo-cell ${i === 0 ? 'is-cover' : ''}" data-gp-photo-index="${i}">
+        <span class="gp-photo-thumb"><img src="${escapeHtml(p.url)}" alt="" decoding="async"></span>
+        <span class="gp-photo-badge">${i === 0 ? '대표' : i + 1}</span>
+        <span class="gp-photo-acts">
+          <button class="gp-photo-btn" type="button" data-gp-photo-move="${i}" data-gp-dir="-1"
+                  aria-label="${i + 1}번째 사진 앞으로 옮기기" ${i === 0 ? 'disabled aria-disabled="true"' : ''}>‹</button>
+          <button class="gp-photo-btn" type="button" data-gp-photo-move="${i}" data-gp-dir="1"
+                  aria-label="${i + 1}번째 사진 뒤로 옮기기" ${i === photos.length - 1 ? 'disabled aria-disabled="true"' : ''}>›</button>
+          <button class="gp-photo-btn is-danger" type="button" data-gp-photo-remove="${i}"
+                  aria-label="${i + 1}번째 사진 빼기">&times;</button>
+        </span>
+      </div>`).join('');
+    const add = photos.length < GP_PHOTO_MAX ? `
+      <button class="gp-photo-add" id="gp-photo-add" type="button" aria-label="사진 더 담기">
+        <span class="gp-photo-add-plus" aria-hidden="true">+</span>
+        <span class="gp-photo-add-label">사진 추가</span>
+      </button>` : '';
+    grid.innerHTML = cells + add;
+  }
 
   function renderGroupProfileModal() {
     const gid = ui.gp.groupId;
@@ -21253,12 +21489,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const beforeName = gpNode('gp-before-name');
     if (beforeName) beforeName.textContent = me.nickname || '내 닉네임';
 
-    /* 오른쪽 — 이 모임에서만 쓸 사진(고르기 전에는 ?) */
+    /* 오른쪽 — 이 모임에서만 쓸 사진(첫 장 · 고르기 전에는 ?) */
+    gpSyncDerived();
+    const cover = gpPhotos()[0];
     const q = gpNode('gp-face-q');
     const img = gpNode('gp-face-img');
     if (img) {
-      if (ui.gp.photoUrl) {
-        img.src = ui.gp.photoUrl;
+      if (cover) {
+        img.src = cover.url;
         img.hidden = false;
         if (q) q.hidden = true;
       } else {
@@ -21270,14 +21508,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const afterName = gpNode('gp-after-name');
     if (afterName) {
       const nick = String(ui.gp.nickname || '').trim();
-      const uploading = !!(ui.gpUpload && ui.gpUpload.groupId === ui.gp.groupId);
-      afterName.textContent = nick || (ui.gp.photoUrl ? (me.nickname || '새 프로필') : '사진을 골라 주세요');
+      const uploading = gpUploadingCount() > 0;
+      afterName.textContent = nick || (cover ? (me.nickname || '새 프로필') : '사진을 골라 주세요');
       afterName.classList.toggle('is-busy', uploading);
     }
     const nickInput = gpNode('gp-nickname');
     if (nickInput && nickInput.value !== (ui.gp.nickname || '')) nickInput.value = ui.gp.nickname || '';
     const warn = gpNode('gp-warn');
     if (warn) { warn.hidden = true; warn.textContent = ''; }
+    renderGroupProfilePhotos();
   }
 
   function openGroupProfileSetup(groupId, options) {
@@ -21285,8 +21524,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!gid || !store.isGroupJoined(gid)) return { ok: false, reason: 'not_member' };
     if (!gpModalNode) return { ok: false, reason: 'no_modal' };
     const prof = store.getGroupProfile(gid);
-    ui.gp = { groupId: gid, photoUrl: prof.photoUrl || '', nickname: prof.nickname || '', photoPath: prof.photoPath || null };
-    ui.gpUpload = null;
+    ui.gp = { groupId: gid, photos: prof.photos.slice(), nickname: prof.nickname || '' };
+    gpSyncDerived();
+    ui.gpUploads = [];
     renderGroupProfileModal();
     openModal(gpModalNode);
     /* 한 번 물었으면 다시 묻지 않는다(건너뛰어도). 다만 설정에서 직접 열 때는 표시만 남긴다. */
@@ -21307,15 +21547,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const gid = ui.gp.groupId;
     if (!gid) return { ok: false, reason: 'no_group' };
     const nick = String(ui.gp.nickname || '').trim();
-    const photo = String(ui.gp.photoUrl || '');
+    gpSyncDerived();
+    const photos = gpPhotos().slice();
     if (nick && (nick.length < 1 || nick.length > 12)) {
       const warn = gpNode('gp-warn');
       if (warn) { warn.hidden = false; warn.textContent = '이름은 12자까지 쓸 수 있어요'; }
       return { ok: false, reason: 'nickname' };
     }
-    /* v39.4 — 올리는 중이면 끝날 때까지 기다렸다 저장한다(같은 사진을 두 번 올리지 않게). */
-    if (ui.gpUpload && ui.gpUpload.groupId === gid && ui.gpUpload.promise) {
-      const pending = ui.gpUpload.promise;
+    /* v39.4/v40.1 — 올리는 중이면 끝날 때까지 기다렸다 저장한다(같은 사진을 두 번 올리지 않게). */
+    if (gpUploadingCount() > 0) {
+      const pending = Promise.all(ui.gpUploads.slice());
       const btn = $('#gp-save');
       if (btn) btn.disabled = true;
       setGpUploadNote('사진 올리는 중… 조금만 기다려 주세요', 'busy');
@@ -21324,10 +21565,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return saveGroupProfileSetup();
       });
     }
-    /* v39.4 — 이미 올라간 사진이면 그 경로를 함께 적는다(다음 저장이 다시 올리지 않게).
-       아직 data URL 이면(null) 비워 두고 저장 뒤 동기화가 올린다. */
-    const path = (ui.gp.photoPath && /^https?:\/\//.test(photo)) ? ui.gp.photoPath : null;
-    const res = store.updateGroupProfile(gid, { nickname: nick, photoUrl: photo, photoPath: path, profileAsked: true });
+    const res = store.updateGroupProfile(gid, { nickname: nick, photos, profileAsked: true });
     if (!res.ok) {
       const warn = gpNode('gp-warn');
       if (warn) { warn.hidden = false; warn.textContent = '저장하지 못했어요 — 잠시 뒤 다시 시도해 주세요'; }
@@ -21335,7 +21573,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     closeModal(gpModalNode);
     afterGroupProfileChange(gid);
-    showToast(photo || nick ? '이 모임에서만 쓰는 프로필을 저장했어요' : '기본 프로필 그대로 쓰기로 했어요', 'success');
+    const any = photos.length || nick;
+    showToast(any
+      ? (photos.length > 1 ? `이 모임에서만 쓰는 프로필을 저장했어요 · 사진 ${photos.length}장` : '이 모임에서만 쓰는 프로필을 저장했어요')
+      : '기본 프로필 그대로 쓰기로 했어요', 'success');
     return { ok: true };
   }
 
@@ -21375,6 +21616,10 @@ document.addEventListener('DOMContentLoaded', () => {
    * ========================================================================== */
   let gpUploadSeq = 0;
 
+  function gpUploadingCount() {
+    return Array.isArray(ui.gpUploads) ? ui.gpUploads.length : 0;
+  }
+
   function setGpUploadNote(text, tone) {
     const note = gpNode('gp-upload-note');
     if (!note) return;
@@ -21385,12 +21630,13 @@ document.addEventListener('DOMContentLoaded', () => {
     note.classList.toggle('is-fail', tone === 'fail');
   }
 
-  function startGroupProfileUpload(groupId, dataUrl) {
+  function startGroupProfileUpload(groupId, dataUrl, index) {
     const gid = groupId || (ui.gp && ui.gp.groupId);
     const cloud = window.OOGCloud;
     const src = String(dataUrl || '');
+    const at = Number.isInteger(index) ? index : 0;
     const seq = ++gpUploadSeq;
-    ui.gpUpload = { seq, groupId: gid, url: '' };
+    if (!Array.isArray(ui.gpUploads)) ui.gpUploads = [];
     if (!gid || !cloud || typeof cloud.uploadPhoto !== 'function' || !/^data:image\//.test(src)) {
       setGpUploadNote('', '');
       return Promise.resolve({ ok: false, reason: 'no_cloud' });
@@ -21401,26 +21647,30 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     setGpUploadNote('사진 올리는 중…', 'busy');
     const task = cloud.uploadPhoto(src, 'avatars', 'group-profile').then((up) => {
-      const mine = ui.gpUpload && ui.gpUpload.seq === seq;
       if (!up || !up.ok) {
         /* 오프라인·실패 — data URL 그대로 두고 다음 저장에서 다시 시도한다. */
-        if (mine) { ui.gpUpload = null; setGpUploadNote('', ''); }
+        if (ui.gpUploads && ui.gpUploads.indexOf(task) < 0) setGpUploadNote('', '');
         return up || { ok: false };
       }
-      if (mine && ui.gp && ui.gp.groupId === gid && String(ui.gp.photoUrl) === src) {
-        ui.gp.photoUrl = up.url;
-        ui.gp.photoPath = up.path;
+      const photos = gpPhotos();
+      const cur = photos[at];
+      if (ui.gp && ui.gp.groupId === gid && cur && String(cur.url) === src) {
+        photos[at] = { url: up.url, path: up.path };
+        gpSyncDerived();
         renderGroupProfileModal();
         setGpUploadNote('사진 준비됐어요 · 저장하면 바로 반영돼요', 'done');
       }
-      if (mine) ui.gpUpload = null;
       return { ok: true, url: up.url, path: up.path };
-    }).catch(() => {
-      if (ui.gpUpload && ui.gpUpload.seq === seq) { ui.gpUpload = null; setGpUploadNote('', ''); }
-      return { ok: false, reason: 'upload_failed' };
-    });
-    /* 저장이 올리는 중에 눌리면 끝날 때까지 기다릴 수 있게 약속을 들고 있는다. */
-    if (ui.gpUpload && ui.gpUpload.seq === seq) ui.gpUpload.promise = task;
+    }).catch(() => ({ ok: false, reason: 'upload_failed' }))
+      .then((out) => {
+        if (Array.isArray(ui.gpUploads)) ui.gpUploads = ui.gpUploads.filter((p) => p !== task);
+        if (!ui.gpUploads || !ui.gpUploads.length) {
+          if (out && out.ok) return out;
+          setGpUploadNote('', '');
+        }
+        return out;
+      });
+    ui.gpUploads.push(task);
     return task;
   }
 
@@ -21428,20 +21678,63 @@ document.addEventListener('DOMContentLoaded', () => {
     const input = $('#gp-photo-input');
     if (input) input.click();
   });
+  /* v40.1 — 사진 추가 칸은 목록 안에 있으므로 문서 하나에서 받는다. */
+  document.addEventListener('click', (e) => {
+    const add = e.target.closest('#gp-photo-add');
+    if (add) {
+      if (gpPhotos().length >= GP_PHOTO_MAX) {
+        showToast('사진은 4장까지 담을 수 있어요', 'info');
+        return;
+      }
+      const input = $('#gp-photo-input');
+      if (input) input.click();
+      return;
+    }
+    const move = e.target.closest('[data-gp-photo-move]');
+    if (move) {
+      const from = Number(move.dataset.gpPhotoMove);
+      const to = from + Number(move.dataset.gpDir || 0);
+      const photos = gpPhotos();
+      if (!Number.isInteger(from) || !Number.isInteger(to) || to < 0 || to >= photos.length) return;
+      const [moved] = photos.splice(from, 1);
+      photos.splice(to, 0, moved);
+      gpSyncDerived();
+      renderGroupProfileModal();
+      if (navigator.vibrate) navigator.vibrate(6);
+      return;
+    }
+    const remove = e.target.closest('[data-gp-photo-remove]');
+    if (remove) {
+      const i = Number(remove.dataset.gpPhotoRemove);
+      if (!Number.isInteger(i) || i < 0 || i >= gpPhotos().length) return;
+      gpPhotos().splice(i, 1);
+      gpSyncDerived();
+      renderGroupProfileModal();
+      showToast('사진을 뺐어요 · 저장하면 반영돼요', 'info');
+    }
+  });
+
   $('#gp-photo-input') && $('#gp-photo-input').addEventListener('change', (e) => {
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!file) return;
+    if (gpPhotos().length >= GP_PHOTO_MAX) {
+      showToast('사진은 4장까지 담을 수 있어요', 'info');
+      return;
+    }
     /* v38.7 (#26108) — 모임 전용 프로필 사진도 풀스크린 원형 크롭(확인/취소)을 거친다.
        `취소`면 고르기 전 상태(빈 원 또는 지난 사진) 그대로다. */
     circleCropPhotoFile(file, { title: '이 모임에서 쓸 사진을 원형으로 맞춰 주세요' }).then((out) => {
       if (!out || !ui.gp) return;
-      ui.gp.photoUrl = out;
-      ui.gp.photoPath = null;       /* 새 사진 — 예전 파일 경로는 버린다(다음 저장이 옛 파일을 지운다) */
+      const photos = gpPhotos();
+      if (photos.length >= GP_PHOTO_MAX) return;
+      photos.push({ url: out, path: null });
+      const at = photos.length - 1;
+      gpSyncDerived();
       renderGroupProfileModal();
       /* v39.4 — 저장을 기다리지 않고 지금 올린다. */
-      startGroupProfileUpload(ui.gp.groupId, out);
-      showToast('모임 프로필 사진을 원형으로 만들었어요');
+      startGroupProfileUpload(ui.gp.groupId, out, at);
+      showToast(at === 0 ? '모임 대표 사진을 원형으로 만들었어요' : `사진 ${at + 1}번째로 담았어요`);
     });
   });
   $('#gp-nickname') && $('#gp-nickname').addEventListener('input', (e) => {
@@ -22231,17 +22524,25 @@ document.addEventListener('DOMContentLoaded', () => {
     getGroupProfileState: (gid) => ({
       open: !!(document.getElementById('group-profile-modal') || {}).classList?.contains('active'),
       groupId: ui.gp.groupId, photoUrl: ui.gp.photoUrl, photoPath: ui.gp.photoPath || null,
-      nickname: ui.gp.nickname, uploading: !!ui.gpUpload,
+      photos: gpPhotos().map((p) => ({ url: p.url, path: p.path || null })),
+      photoCount: gpPhotos().length,
+      nickname: ui.gp.nickname, uploading: gpUploadingCount() > 0,
       note: (gpNode('gp-upload-note') || {}).textContent || '',
       profile: gid ? store.getGroupProfile(gid) : null
     }),
     /* v39.4 — 모임 전용 프로필 사진 즉시 업로드(테스트·미리보기용). */
-    setGroupProfilePhoto: (dataUrl) => {
+    setGroupProfilePhoto: (dataUrl, index) => {
       if (!ui.gp) return Promise.resolve({ ok: false, reason: 'no_modal' });
-      ui.gp.photoUrl = String(dataUrl || '');
-      ui.gp.photoPath = null;
+      const photos = gpPhotos();
+      const at = Number.isInteger(index) ? index : 0;
+      const src = String(dataUrl || '');
+      /* v40.1 — 화면과 같이 4장까지만(다섯째는 담지 않는다). */
+      if (at >= GP_PHOTO_MAX) return Promise.resolve({ ok: false, reason: 'too_many' });
+      if (at >= photos.length) photos.push({ url: src, path: null });
+      else photos[at] = { url: src, path: null };
+      gpSyncDerived();
       renderGroupProfileModal();
-      return startGroupProfileUpload(ui.gp.groupId, ui.gp.photoUrl);
+      return startGroupProfileUpload(ui.gp.groupId, src, at);
     },
     /* v33.7 — 모임 진입 로딩 · 사진 캐러셀 · #해시태그 · 우그 자체 갤러리 */
     groupSplash: (groupId, opts) => showGroupSplash(store.getGroup(groupId), opts || {}),

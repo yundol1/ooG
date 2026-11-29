@@ -164,6 +164,8 @@ function oogPurgeLegacyLocalData() {
 oogPurgeLegacyLocalData();
 /* v36.0 — 한 모임의 운영진은 모임장 포함 최대 3명까지 임명한다. */
 const GROUP_STAFF_MAX = 3;
+/* v40.1 (38일차) — 모임 전용 프로필 사진은 최대 4장(바깥 공개 앨범과 같은 수). 첫 장이 대표. */
+const GROUP_PROFILE_PHOTO_MAX = 4;
 
 /* v36.0 — 모임 역할별 권한표. can(groupId, action) 이 이 표 하나만 본다.
    owner(모임장) ⊃ staff(운영진) ⊃ member(멤버) 순으로 넓어지고, guest 는 아무것도 못 한다. */
@@ -1337,6 +1339,17 @@ function azitLineLabels() {
   AZIT_LINE_LABELS = [...set].sort((a, b) => a.localeCompare(b, 'ko'));
   return AZIT_LINE_LABELS;
 }
+
+/**
+ * v40.1 (38일차) — 아지트 노선 칩의 차례.
+ *  · 손가락이 먼저 닿는 자리는 수도권 번호 노선(1~9호선)이다.
+ *  · 그다음 수도권 이름 노선, 맨 뒤에 지역 노선(인천·부산·대경·동해).
+ */
+const AZIT_LINE_CHIP_ORDER = [
+  '1호선', '2호선', '3호선', '4호선', '5호선', '6호선', '7호선', '8호선', '9호선',
+  '수인분당선', '경의중앙선', '경춘선', '신분당선', '우이신설선', '서해선', '성수선', '경강선', '의정부선',
+  '인천1호선', '인천2호선', '동해선', '부산김해경전철선', '대경선'
+];
 
 /** 검색어가 노선 이름(또는 그 앞부분)이면 그 노선 이름들 — 아니면 빈 배열. */
 function azitLineQuery(query) {
@@ -7692,6 +7705,45 @@ class Store {
     return AZIT_METROS.find((m) => m.id === metroId) || null;
   }
 
+  /**
+   * v40.1 (38일차) — 아지트 화면의 **노선 칩**.
+   *  · 별칭에 노선 이름('2호선'·'수인분당선')이 붙은 역을 노선별로 센다(988곳 한 번 훑기).
+   *  · 수도권 번호 노선(1~9호선) → 수도권 이름 노선 → 그 밖 지역 노선 순으로 놓는다.
+   *    같은 순서 자리에서는 역이 많은 노선이 먼저다.
+   *  · 역이 하나도 없는 노선은 칩을 만들지 않는다.
+   */
+  getHangoutLines() {
+    const counts = new Map();
+    AZIT_SPOTS.forEach((s) => {
+      if (s.legacy) return;
+      const labels = [];
+      (s.aliases || []).forEach((a) => {
+        const label = String(a || '').trim();
+        if (label.length < 2 || !/(호선|선)$/.test(label)) return;
+        if (!/[가-힣0-9]/.test(label)) return;
+        if (labels.indexOf(label) >= 0) return;
+        labels.push(label);
+      });
+      labels.forEach((l) => counts.set(l, (counts.get(l) || 0) + 1));
+    });
+    const order = (label) => {
+      const i = AZIT_LINE_CHIP_ORDER.indexOf(label);
+      return i >= 0 ? i : AZIT_LINE_CHIP_ORDER.length;
+    };
+    return [...counts.entries()]
+      .map(([label, count]) => ({ id: label, label, count }))
+      .sort((a, b) => (order(a.label) - order(b.label))
+        || (b.count - a.count)
+        || String(a.label).localeCompare(String(b.label), 'ko'));
+  }
+
+  /** 노선 칩 이름 하나가 그 역의 노선인가 — '1호선'이 '인천1호선'을 끌어오지 않게 이름이 같아야 한다. */
+  azitHasLine(spot, line) {
+    const want = String(line || '').trim();
+    if (!spot || !want) return false;
+    return (spot.aliases || []).some((a) => String(a || '').trim() === want);
+  }
+
   /** 아지트 종류 3가지(지하철역·대학교·랜드마크) */
   getHangoutKinds() {
     return ['station', 'university', 'landmark'].map((id) => ({ id, ...AZIT_KINDS[id] }));
@@ -7705,6 +7757,8 @@ class Store {
   getHangouts(options = {}) {
     const o = options || {};
     const qRaw = String(o.query || '').trim().toLowerCase();
+    /* v40.1 — 노선 칩 하나로 묶어 보기. 검색어가 스스로 노선 이름이면(예: '1호선') 칩은 잠시 잊는다. */
+    const lineChip = (o.line && o.line !== 'all') ? String(o.line).trim() : null;
     /* v39.1 — '성동구'·'성수역'처럼 행정·역 접미사가 붙어도 찾는다(두 글자 이상). */
     const qTerms = new Set([qRaw]);
     const qStripped = qRaw.replace(/(특별시|광역시|특별자치시|특별자치도|시|군|구|동|역)$/, '').trim();
@@ -7714,6 +7768,7 @@ class Store {
     const qInit = isInitialsQuery(qRaw) ? qRaw.replace(/\s+/g, '') : null;
     const qLines = qRaw ? azitLineQuery(qRaw) : [];
     const qLinesLower = qLines.map((l) => l.toLowerCase());
+    const lineFilter = (lineChip && !qLines.length) ? lineChip : null;
     const sidoId = o.sidoId && o.sidoId !== 'all' ? o.sidoId : null;
     const sigunguId = o.sigunguId && o.sigunguId !== 'all' ? o.sigunguId : null;
     const areaId = (!q && o.areaId && o.areaId !== 'all') ? o.areaId : null;
@@ -7737,7 +7792,9 @@ class Store {
         if (sidoId && s.sidoId !== sidoId) return false;
         if (sigunguId && s.sigunguId !== sigunguId) return false;
         if (areaId && s.areaId !== areaId) return false;
-        if (!q) { s.__q = null; s.__line = null; return true; }
+        /* v40.1 — 고른 노선의 역만. 검색어가 함께 있으면 그 안에서 한 번 더 거른다. */
+        if (lineFilter && !this.azitHasLine(s, lineFilter)) return false;
+        if (!q) { s.__q = null; s.__line = lineFilter || null; return true; }
         /* v39.1 — 이름·별칭(역·노선) 0순위, 시·군·구·권역 이름은 1순위.
            '성수역'을 찾을 때 같은 권역의 다른 역보다 성수역이 먼저 오게 한다. */
         const area = s.sigunguId ? geoAreaView(s.sigunguId) : null;
@@ -7773,7 +7830,7 @@ class Store {
           initialHit = initialPrefix || nmIni.indexOf(qInit) >= 0
             || (s.aliases || []).some((a) => hangulInitials(a).indexOf(qInit) >= 0);
         }
-        s.__line = lineLabel;
+        s.__line = lineLabel || lineFilter;
         s.__q = nameFirst ? 0
           : (initialPrefix ? 1
             : (lineLabel ? 2
@@ -9864,7 +9921,7 @@ class Store {
     const coverIn = d.coverImage || {};
     const coverCard = dataUrlOk(coverIn.card || d.coverCard || d.photoUrl);
     const coverCircle = dataUrlOk(coverIn.circle || d.coverCircle) || coverCard;
-    const photoUrl = coverCard;
+    const photoUrl = coverCard || coverCircle;
     const preset = d.coverIconPresetId ? this.getCoverIconPreset(d.coverIconPresetId) : null;
 
     const group = {
@@ -9912,7 +9969,12 @@ class Store {
       isMine: true,
       photoUrl,
       coverCircle,
-      coverImage: photoUrl ? { circle: coverCircle, card: coverCard } : null,
+      coverImage: photoUrl ? { circle: coverCircle || photoUrl, card: photoUrl } : null,
+      /* v40.1 — 대표 사진의 세로 초점(카드 4:3 에 깔 때 위아래 위치). 기본 가운데. */
+      coverFocalY: (() => {
+        const n = Number(d.coverFocalY == null ? 50 : d.coverFocalY);
+        return Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : 50;
+      })(),
       /* H3 — 6단계에서 두 기본값 입력을 걷어냈다. 필드는 옛 저장 상태 호환용으로만 남고
          (항상 false), 일정·글의 시작값으로는 쓰지 않는다. */
       defaultGuestOpen: d.defaultGuestOpen === true,
@@ -11333,6 +11395,26 @@ class Store {
   }
 
   /* -------------------------------------------------- 모임 안의 내 설정 */
+  /**
+   * v40.1 (38일차) — 모임 전용 프로필 사진 여러 장(최대 4장).
+   *  · 바깥 프로필의 공개 앨범(4장 · 첫 장이 대표)과 같은 결이다.
+   *  · 첫 장이 그 모임에서 쓰는 **대표 사진**(피드·멤버·채팅·내정보)이다.
+   *  · 옛 저장값(photoUrl 한 장)도 그대로 첫 장으로 읽는다.
+   */
+  normalizeGroupProfilePhotos(value) {
+    const raw = Array.isArray(value) ? value
+      : (value && typeof value === 'object' ? [value] : []);
+    const out = [];
+    raw.forEach((p) => {
+      const url = String((p && (p.url || p.photoUrl)) || p || '');
+      if (!url) return;
+      if (!/^data:image\//.test(url) && !/^https?:\/\//.test(url)) return;
+      if (out.some((x) => x.url === url)) return;
+      out.push({ url, path: (p && p.path) || null });
+    });
+    return out.slice(0, GROUP_PROFILE_PHOTO_MAX);
+  }
+
   /** 모임별 내 멤버십 설정 — 닉네임·소개·사진 공개·명단 숨김·고정·음소거·알림. */
   getGroupMembership(groupId, memberId) {
     const me = this.state.currentUser || {};
@@ -11341,6 +11423,9 @@ class Store {
     const raw = map[who] || {};
     const g = this.getGroup(groupId);
     const groupNotifyOff = !!(g && g.notifyEnabled === false);
+    const photos = this.normalizeGroupProfilePhotos(
+      Array.isArray(raw.photos) && raw.photos.length ? raw.photos
+        : (raw.photoUrl ? [{ url: raw.photoUrl, path: raw.photoPath || null }] : []));
     return {
       groupId,
       memberId: who,
@@ -11348,9 +11433,11 @@ class Store {
       bio: String(raw.bio || ''),
       photoVisible: raw.photoVisible === true,
       /* v38.1 (#6건) — 이 모임에서만 쓰는 프로필 사진(바깥 공개 앨범과 별개). */
-      photoUrl: String(raw.photoUrl || ''),
+      photoUrl: photos.length ? photos[0].url : '',
       /* v39.0 — 그 사진의 Storage 경로(교체·삭제 시 옛 파일을 지우는 데 쓴다). */
-      photoPath: raw.photoPath || null,
+      photoPath: photos.length ? (photos[0].path || null) : null,
+      /* v40.1 — 여러 장(첫 장이 대표). */
+      photos,
       /* v38.1 — 그 모임에 처음 들어올 때 '모임 전용 프로필' 안내를 한 번 띄웠는지. */
       profileAsked: raw.profileAsked === true,
       hiddenInList: raw.hiddenInList === true,
@@ -11368,14 +11455,26 @@ class Store {
     const me = this.state.currentUser;
     const cur = this.getGroupMembership(groupId, me.id);
     const d = patch || {};
+    /* v40.1 — 사진은 여러 장(첫 장이 대표)이 기준이다. 한 장만 넘어오면 그것이 첫 장이 된다. */
+    let nextPhotos;
+    if (d.photos !== undefined) {
+      nextPhotos = this.normalizeGroupProfilePhotos(d.photos);
+    } else if (d.photoUrl !== undefined) {
+      nextPhotos = d.photoUrl
+        ? this.normalizeGroupProfilePhotos([{ url: d.photoUrl, path: d.photoPath || null }])
+        : [];
+    } else {
+      nextPhotos = cur.photos.slice();
+    }
     const next = {
       nickname: d.nickname === undefined ? cur.nickname : String(d.nickname || '').trim().slice(0, 12),
       bio: d.bio === undefined ? cur.bio : String(d.bio || '').trim().slice(0, 60),
       photoVisible: d.photoVisible === undefined ? cur.photoVisible : !!d.photoVisible,
-      photoUrl: d.photoUrl === undefined ? cur.photoUrl : String(d.photoUrl || ''),
+      photos: nextPhotos,
+      photoUrl: nextPhotos.length ? nextPhotos[0].url : '',
       /* v39.0 — 사진의 서버 경로(Storage). 사진을 바꾸거나 지울 때 옛 파일을 지우는 열쇠라
          다른 설정을 바꿀 때도 잃지 않는다. */
-      photoPath: d.photoPath === undefined ? (cur.photoPath || null) : (d.photoPath || null),
+      photoPath: nextPhotos.length ? (nextPhotos[0].path || null) : null,
       profileAsked: d.profileAsked === undefined ? cur.profileAsked : !!d.profileAsked,
       hiddenInList: d.hiddenInList === undefined ? cur.hiddenInList : !!d.hiddenInList,
       pinned: d.pinned === undefined ? cur.pinned : !!d.pinned,
@@ -11397,8 +11496,41 @@ class Store {
     const m = this.getGroupMembership(groupId);
     return {
       nickname: m.nickname, bio: m.bio, photoVisible: m.photoVisible,
-      photoUrl: m.photoUrl || '', profileAsked: m.profileAsked === true
+      photoUrl: m.photoUrl || '', photoPath: m.photoPath || null,
+      /* v40.1 — 여러 장(첫 장이 대표). */
+      photos: m.photos.slice(), profileAsked: m.profileAsked === true
     };
+  }
+
+  /** 이 모임에서 쓰는 내 사진들(첫 장이 대표). */
+  getGroupProfilePhotos(groupId) {
+    return this.getGroupProfile(groupId).photos;
+  }
+
+  /** 모임 전용 사진 순서 바꾸기 — 첫 장이 대표 사진이 된다. */
+  moveGroupProfilePhoto(groupId, from, to) {
+    if (!this.isGroupMember(groupId)) return { ok: false, reason: 'not_member' };
+    const photos = this.getGroupProfilePhotos(groupId);
+    const a = Number(from); const b = Number(to);
+    if (!Number.isInteger(a) || !Number.isInteger(b)) return { ok: false, reason: 'index' };
+    if (a < 0 || a >= photos.length || b < 0 || b >= photos.length || a === b) {
+      return { ok: false, reason: 'index' };
+    }
+    const [moved] = photos.splice(a, 1);
+    photos.splice(b, 0, moved);
+    return this.updateGroupProfile(groupId, { photos });
+  }
+
+  /** 모임 전용 사진 한 장 빼기 — 빼고 남은 첫 장이 새 대표 사진이다. */
+  removeGroupProfilePhoto(groupId, index) {
+    if (!this.isGroupMember(groupId)) return { ok: false, reason: 'not_member' };
+    const photos = this.getGroupProfilePhotos(groupId);
+    const i = Number(index);
+    if (!Number.isInteger(i) || i < 0 || i >= photos.length) return { ok: false, reason: 'index' };
+    const removed = photos.splice(i, 1)[0];
+    const res = this.updateGroupProfile(groupId, { photos });
+    if (res.ok) res.removed = removed;
+    return res;
   }
 
   /**
@@ -11430,7 +11562,9 @@ class Store {
     const res = this.updateGroupMembership(groupId, {
       nickname: d.nickname, bio: d.bio, photoVisible: d.photoVisible,
       /* v39.4 — 사진을 이미 Storage 에 올렸으면 그 경로도 함께 저장한다(다음 저장에서 다시 올리지 않게). */
-      photoUrl: d.photoUrl, photoPath: d.photoPath, profileAsked: d.profileAsked
+      photoUrl: d.photoUrl, photoPath: d.photoPath, profileAsked: d.profileAsked,
+      /* v40.1 — 여러 장. photos 가 오면 그것이 기준이다. */
+      photos: d.photos
     });
     return res;
   }
@@ -13791,9 +13925,27 @@ class Store {
     const me = this.currentUser || {};
     if (!g.leaderId || g.leaderId !== me.id) return false;
     const rows = [];
-    if (g.leaderId) rows.push({ id: g.leaderId, name: g.leaderName || '', photoUrl: null, rank: 0 });
+    /* v40.1 — 내 얼굴은 '이 모임에서 쓰는 프로필'(사진 여러 장의 첫 장)을 그대로 싣는다.
+       그래야 미가입자가 보는 카드 얼굴도 내가 이 모임에서 고른 대표 사진과 같아진다. */
+    const mine = this.groupIdentity(groupId);
+    const leaderIsMe = g.leaderId === me.id;
+    if (g.leaderId) {
+      rows.push({
+        id: g.leaderId,
+        name: (leaderIsMe ? (mine.name || g.leaderName) : g.leaderName) || '',
+        photoUrl: leaderIsMe ? (mine.photoUrl || null) : null,
+        rank: 0
+      });
+    }
     (g.members || []).forEach((m) => {
-      if (m && m.id) rows.push({ id: m.id, name: m.name || '', photoUrl: m.photoUrl || null, rank: m.role === 'staff' ? 1 : 2 });
+      if (!m || !m.id) return;
+      const isMe = m.id === me.id;
+      rows.push({
+        id: m.id,
+        name: (isMe ? mine.name : m.name) || '',
+        photoUrl: isMe ? (mine.photoUrl || null) : (m.photoUrl || null),
+        rank: m.role === 'staff' ? 1 : 2
+      });
     });
     /* v40.0 — 카드 얼굴 순서(모임장 → 운영진 → 멤버)를 모임장 기기에서도 그대로 맞춘다. */
     rows.sort((a, b) => a.rank - b.rank);
@@ -15535,24 +15687,49 @@ class Store {
    * 17-D. 갤러리 2차 — 표지 직접 선택 · 정렬 · 새 모임 진입
    * ========================================================================== */
 
-  /** 모임 카드 표지 — 모임장이 고른 **사진(1~2장)** 이 있으면 그것, 없으면 모임 글 사진에서.
-   *  Sprint 18 — 예시 일러스트 프리셋은 없앴다. 표지는 사용자가 올린 사진만 쓴다. */
+  /** 모임 카드 표지 — v40.1 (38일차): **대표 사진(원형) 하나**로 통일했다.
+   *  · 예전에는 '카드 표지(4:3)'를 따로 골라 `coverPhotos` 에 넣었지만, 만드는 곳이 둘로
+   *    나뉘어 어느 사진이 카드에 깔리는지 알기 어려웠다(사용자: "카드 표지와 대표 사진을 하나로").
+   *  · 이제 카드·원형·모임 홈·모임 찾기 모두 **모임 대표 사진 한 장**(+ 초점 위치)을 쓴다.
+   *    사진이 없으면 모임 글 사진에서 골라 보여 주고, 그것도 없으면 모임 이름 얼굴이다.
+   */
   getGroupCover(groupId) {
     const group = this.getGroup(groupId);
     if (!group) return null;
     const photos = this.getGroupPhotoPosts(groupId).filter((p) => p.photoUrl);
-    const custom = Array.isArray(group.coverPhotos) ? group.coverPhotos.filter(Boolean) : [];
-    /* Sprint 32.5 — 만들 때 고른 대표 사진이 있으면 가장 먼저 보여준다. */
-    const own = group.photoUrl ? [group.photoUrl] : [];
+    const img = group.coverImage || {};
+    const rep = group.coverCircle || img.circle || img.card || group.photoUrl || null;
     return {
       groupId,
-      photos: custom.length ? custom.slice(0, 2)
-        : (own.concat(photos.map((p) => p.photoUrl))).filter((u, i, arr) => arr.indexOf(u) === i).slice(0, 2),
-      custom: custom.length > 0,
+      /* 대표 사진이 있으면 그것 하나. 없으면 최근 글 사진(카드 자리를 비우지 않게). */
+      photos: rep ? [rep]
+        : photos.map((p) => p.photoUrl).filter((u, i, arr) => arr.indexOf(u) === i).slice(0, 1),
+      custom: !!rep,
+      photoUrl: rep,
+      focalY: this.getGroupFocalY(groupId),
       gradient: group.coverGradient || 'linear-gradient(135deg,#0E814A,#0E8146)',
       /* 고를 수 있는 사진 — 이 모임에 올라온 실제 사진들 */
       options: photos.slice(0, 24).map((p) => ({ id: p.id, photoUrl: p.photoUrl, caption: p.caption || '' }))
     };
+  }
+
+  /** 대표 사진의 세로 초점(0~100%) — 카드(4:3)에 깔 때 위아래 어디를 보여 줄지. 기본 가운데(50). */
+  getGroupFocalY(groupId) {
+    const group = typeof groupId === 'string' ? this.getGroup(groupId) : groupId;
+    const raw = group ? Number(group.coverFocalY) : NaN;
+    if (!Number.isFinite(raw)) return 50;
+    return Math.min(100, Math.max(0, Math.round(raw)));
+  }
+
+  /** 모임장 — 대표 사진의 세로 초점을 옮긴다(카드에서 위·아래를 더 보여 준다). */
+  setGroupPhotoFocalY(groupId, y) {
+    if (!this.can(groupId, 'edit_group')) return { ok: false, reason: 'permission' };
+    const group = this.getGroup(groupId);
+    if (!group) return { ok: false, reason: 'not_found' };
+    const v = Number(y);
+    group.coverFocalY = Number.isFinite(v) ? Math.min(100, Math.max(0, Math.round(v))) : 50;
+    this.saveState();
+    return { ok: true, focalY: group.coverFocalY, group };
   }
 
   /** 모임장이 표지 사진을 직접 고른다(1~2장 · 모임에 올라온 사진만). */
@@ -15577,7 +15754,7 @@ class Store {
    *  · 지우면(`clearGroupCirclePhoto`) 사진을 통째로 걷어내 그 자리가 **모임 이름 + 무작위
    *    바탕색**(v39.3 groupNameFace)으로 돌아간다 — 카드·원형·하단 탭·진입 화면 모두.
    */
-  setGroupCirclePhoto(groupId, url) {
+  setGroupCirclePhoto(groupId, url, options) {
     if (!this.can(groupId, 'edit_group')) return { ok: false, reason: 'permission' };
     const group = this.getGroup(groupId);
     if (!group) return { ok: false, reason: 'not_found' };
@@ -15586,8 +15763,13 @@ class Store {
     group.coverCircle = src;
     group.photoUrl = src;
     group.coverImage = { circle: src, card: src };
+    /* v40.1 — 사진을 새로 고르면 초점은 가운데부터. 이미 맞춰 둔 초점은 그대로 둔다. */
+    const o = options || {};
+    const focal = o.focalY === undefined ? group.coverFocalY : o.focalY;
+    const n = Number(focal);
+    group.coverFocalY = Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : 50;
     this.saveState();
-    return { ok: true, group, circle: src };
+    return { ok: true, group, circle: src, focalY: group.coverFocalY };
   }
 
   /** 모임 대표 사진을 지워 모임 이름 얼굴(기본)로 되돌린다. */
@@ -15596,10 +15778,12 @@ class Store {
     const group = this.getGroup(groupId);
     if (!group) return { ok: false, reason: 'not_found' };
     const had = !!(group.coverCircle || group.photoUrl
-      || (group.coverImage && (group.coverImage.circle || group.coverImage.card)));
+      || (group.coverImage && (group.coverImage.circle || group.coverImage.card))
+      || (Array.isArray(group.coverPhotos) && group.coverPhotos.length));
     delete group.coverCircle;
     delete group.photoUrl;
     delete group.coverImage;
+    delete group.coverPhotos;
     if (had) this.saveState();
     return { ok: true, group, cleared: had };
   }
