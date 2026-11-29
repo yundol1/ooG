@@ -17196,6 +17196,9 @@ document.addEventListener('DOMContentLoaded', () => {
   function openGroupCreate() {
     const saved = readCreateDraft();
     ui.regionEdit = false;
+    /* v40.1 — 만들기를 새로 열면 노선 칩은 '노선 전체'부터(지난번 노선이 남아 있지 않게). */
+    ui.createAzitLine = 'all';
+    ui.createAzitLimit = 40;
     ui.groupDraft = freshGroupDraft();
     let resumed = false;
     if (saved) {
