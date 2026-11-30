@@ -6216,6 +6216,9 @@ class Store {
     }
     this.logGroupMod(groupId, 'leave', { targetId: me.id, targetName: me.nickname });
     this.saveState();
+    /* v40.2 — '내 글 지우기'를 골랐으면 내 글 사진이 서버에 고아로 남는다. 그 자리에서 한 번 훑는다.
+       (대화·단체방은 남으므로 그 안의 사진은 살아 있는 참조다 — keep 목록이 지켜 준다.) */
+    if (!keepPosts) this.requestMediaSweep();
     return {
       ok: true, groupId, keepPosts,
       removedPosts,
@@ -6250,7 +6253,26 @@ class Store {
       this.state.homePrefs.groupId = this.state.currentUser.joinedGroupIds[0] || null;
     }
     this.saveState();
+    /* v40.2 — 모임과 함께 글·공지·일정·단체방·단톡방이 사라졌으니 그 안의 내 사진·파일도 훑는다. */
+    this.requestMediaSweep();
     return { ok: true, groupId };
+  }
+
+  /**
+   * v40.2 (39일차) — 사진·파일을 지운 자리(모임 나가기·모임 삭제 등)에서 서버 Storage 의
+   * 고아 파일을 바로 한 번 훑는다. 서버가 없거나 세션이 없으면 조용히 넘어간다.
+   *  · 실제 삭제 판단은 cloud.sweepMyMedia 가 한다(살아 있는 참조 + 1시간 유예).
+   */
+  requestMediaSweep(options) {
+    try {
+      const cloud = window.OOGCloud;
+      if (!cloud || typeof cloud.sweepMyMedia !== 'function' || typeof cloud.hasSession !== 'function') return false;
+      if (!cloud.hasSession()) return false;
+      const me = this.state && this.state.currentUser && this.state.currentUser.id;
+      if (!me) return false;
+      cloud.sweepMyMedia(me, Object.assign({ force: true }, options || {}));
+      return true;
+    } catch (e) { return false; }
   }
 
   /**

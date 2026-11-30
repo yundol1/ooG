@@ -78,6 +78,8 @@
     wsAlive: false,
     pollTimer: null,
     status: 'idle',                        // idle | connecting | online | offline | error
+    /* v40.2 — 이번 세션에 서버 사본을 내려받았는가(사진 정리의 안전문). */
+    pulledAt: null,
     lastError: null,
     lastSyncAt: null,
     authListeners: []
@@ -781,7 +783,14 @@
    *     세션마다 한 번 내 폴더를 훑어 쓰이지 않는 사진을 정리한다(방금 올린 파일을 잘못
    *     지우지 않도록 **한 시간 지난 파일만**).
    * ======================================================================== */
-  const MEDIA_PREFIXES = { avatars: ['avatar-', 'group-profile-'], 'public-photos': ['photo-'] };
+  const MEDIA_PREFIXES = {
+    avatars: ['avatar-', 'group-profile-'],
+    'public-photos': ['photo-'],
+    /* v40.2 (39일차) — 채팅방 사진·파일은 따로 버킷을 두지 않고 **글 사진과 같은 post-images**
+       버킷에 `<내 uuid>/photo-…` 로 올라간다(BUCKET_OF: group_chats·event_chats·dm_rooms).
+       그래서 "지금 살아 있는 글·메시지가 가리키는 경로"만 남기는 규칙이 버킷 단위로 필요하다. */
+    'post-images': ['photo-', 'chat-']
+  };
 
   /** 공개 URL → 버킷 안 경로(내가 올린 파일만 다룬다). */
   function pathFromPublicUrl(bucket, url) {
@@ -879,7 +888,7 @@
     const store2 = global.appStore;
     const st = (store2 && store2.state) || {};
     const u = st.currentUser || {};
-    const keep = { avatars: new Set(), 'public-photos': new Set() };
+    const keep = { avatars: new Set(), 'public-photos': new Set(), 'post-images': new Set() };
     const add = (bucket, path) => { if (path) keep[bucket].add(path); };
     add('avatars', u.photoPath || pathFromPublicUrl('avatars', u.photoUrl));
     const rent = st.groupMembership || {};
@@ -895,12 +904,79 @@
     ((u.album && u.album.public) || []).forEach((p) => {
       if (p) add('public-photos', p.cloudPath || pathFromPublicUrl('public-photos', p.url));
     });
+    /* v40.2 — 글 사진·채팅방 사진·파일(post-images)은 상태 전체에서 참조를 모은다.
+       내 글·남의 글 댓글·모임 단체방·일정 단톡방·1:1 메시지 어디에 있든 URL 로 남아 있다. */
+    collectBucketPaths(st, 'post-images', keep['post-images']);
     return keep;
   }
 
   function currentUserId() {
     const me = currentUser();
     return me && me.id ? me.id : null;
+  }
+
+  /**
+   * v40.2 — 저장소(state) 어디에든 남아 있는 **그 버킷의 공개 URL 경로**를 모은다.
+   *  · 글(images·photoUrl)·공지·일정·스토리·채팅 메시지는 모두 한 줄(data jsonb) 안에
+   *    URL 로 들어 있으므로, 상태를 한 번 훑으면 "지금 살아 있는 참조"가 모두 나온다.
+   *  · 깊이는 8단계까지만(모임 → 글 → 댓글 → 답글 …), 고리는 WeakSet 으로 막는다.
+   */
+  function collectBucketPaths(value, bucket, out, depth) {
+    const paths = out instanceof Set ? out : new Set();
+    const seen = new WeakSet();
+    const needle = `/object/public/${bucket}/`;
+    const walk = (v, d) => {
+      if (d > 8 || v == null) return;
+      if (typeof v === 'string') {
+        if (v.indexOf(needle) > 0) {
+          const p = pathFromPublicUrl(bucket, v);
+          if (p) paths.add(p);
+        }
+        return;
+      }
+      if (typeof v !== 'object') return;
+      if (seen.has(v)) return;
+      seen.add(v);
+      if (Array.isArray(v)) { v.forEach((x) => walk(x, d + 1)); return; }
+      Object.keys(v).forEach((k) => walk(v[k], d + 1));
+    };
+    walk(value, typeof depth === 'number' ? depth : 0);
+    return paths;
+  }
+
+  /**
+   * v40.2 — 이 버킷을 이번에 훑어도 되는가.
+   *  · avatars·public-photos 는 예전처럼 늘 훑는다(내 프로필 사진만 들어 있다).
+   *  · post-images 는 **서버 사본을 한 번 내려받은 뒤**에만 훑는다 — 아직 못 받은 기기에서
+   *    훑으면 아직 모르는 내 글 사진을 고아로 오해해 지울 수 있다.
+   */
+  function shouldSweepBucket(bucket, pulledAt, assumePulled) {
+    if (bucket !== 'post-images') return true;
+    return !!(pulledAt || assumePulled);
+  }
+
+  /**
+   * v40.2 — 정리할 파일 고르기(한 자리에서 판단). 테스트가 이 함수를 직접 부른다.
+   *  · 이름 규칙(MEDIA_PREFIXES)에 맞는 내 파일만
+   *  · 지금 살아 있는 참조(keep)에 없는 것만
+   *  · **한 시간이 지난 것만**(다른 기기가 방금 올리고 아직 글·메시지에 못 쓴 파일 보호)
+   */
+  function pickStaleMediaFiles(bucket, files, keep, nowMs, meId) {
+    const prefixes = MEDIA_PREFIXES[bucket] || [];
+    const grace = (typeof nowMs === 'number' ? nowMs : Date.now()) - 60 * 60 * 1000;
+    const raw = keep && keep[bucket];
+    const kept = raw instanceof Set ? raw : new Set(Array.isArray(raw) ? raw : []);
+    const mine = meId ? `${meId}/` : '';
+    return (files || []).filter((f) => {
+      const path = f && f.path;
+      if (!path) return false;
+      if (mine && String(path).indexOf(mine) !== 0) return false;   /* 내 폴더 <uuid>/ 아래만 */
+      const name = String(path).split('/').pop() || '';
+      if (!prefixes.some((p) => name.startsWith(p))) return false;
+      if (kept.has(path)) return false;
+      const at = f.at ? new Date(f.at).getTime() : 0;
+      return !at || at < grace;
+    }).map((f) => f.path);
   }
 
   /**
@@ -913,20 +989,21 @@
     if (state.mediaSwept && !options.force) return { ok: true, removed: 0, skipped: 'session' };
     state.mediaSwept = true;
     const keep = myMediaKeep(meId);
-    const grace = Date.now() - 60 * 60 * 1000;
+    const now = Date.now();
     let removed = 0;
+    const swept = [];
     for (const bucket of Object.keys(MEDIA_PREFIXES)) {
+      /* v40.2 — 글·채팅 사진(post-images)은 **이번 세션에 서버 사본을 한 번 내려받은 뒤**에만
+         훑는다. 아직 못 받은 기기에서 훑으면 아직 모르는 내 글 사진을 고아로 오해한다. */
+      if (!shouldSweepBucket(bucket, state.pulledAt, options.assumePulled)) continue;
       const files = await listMyFiles(bucket, meId, 0);
-      const stale = files.filter((f) => {
-        const name = f.path.split('/').pop() || '';
-        if (!MEDIA_PREFIXES[bucket].some((p) => name.startsWith(p))) return false;
-        if (keep[bucket].has(f.path)) return false;
-        const at = f.at ? new Date(f.at).getTime() : 0;
-        return !at || at < grace;
-      }).map((f) => f.path);
-      if (stale.length) removed += await deleteObjects(bucket, stale);
+      const stale = pickStaleMediaFiles(bucket, files, keep, now, meId);
+      if (stale.length) {
+        removed += await deleteObjects(bucket, stale);
+        swept.push({ bucket, count: stale.length });
+      }
     }
-    return { ok: true, removed };
+    return { ok: true, removed, swept };
   }
 
   /** 사진 구성이 바뀌었는지 — 바뀌면 push 끝에 정리를 한 번 더 돌린다. */
@@ -1831,6 +1908,7 @@
       store2.saveState();
       try { store2.emit && store2.emit(); } catch (e) { /* 구독자 갱신은 app.js 가 한다 */ }
       state.lastSyncAt = nowIso();
+      state.pulledAt = state.lastSyncAt;   /* v40.2 — 사진 정리(sweep)가 서버 사본을 본 뒤인지 판단 */
       state.status = 'online';
       /* v39.8 (#27868) — **내려받기가 끝난 그 순간 화면을 다시 그린다.**
          첫 렌더(로그인 직후)는 pull 보다 먼저 끝나므로, 그때는 모임 목록이 비어 있어
@@ -2061,6 +2139,7 @@
   /** 로그아웃·계정 전환 — 서버 동기화 기억을 비운다(내 줄을 남의 계정에 올리지 않게). */
   function resetSyncMemory() {
     state.meta = { pushed: {}, pulled: {} };
+    state.pulledAt = null;
     state.mediaSwept = false;
     saveMeta();
   }
@@ -2081,6 +2160,9 @@
     uploadPendingPhotos, mergeRemoteProfilePhotos,
     /* v39.0 (36일차) — 모임 전용 프로필 사진 · 사진 파일 정리 */
     syncMyGroupProfiles, sweepMyMedia, pathFromPublicUrl, myMediaKeep,
+    /* v40.2 (39일차) — 글·채팅방 사진 정리(단위 검증용 순수 함수) */
+    collectBucketPaths, pickStaleMediaFiles, shouldSweepBucket,
+    get pulledAt() { return state.pulledAt; },
     /* v37.5 (#24337) */
     fetchSecretAlbum, deleteAccount, deleteMyStorage, reauthenticate, accountGone, shortHandle,
     // sync

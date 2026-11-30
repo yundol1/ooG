@@ -6904,9 +6904,11 @@ img, svg { display: block; }
 .notif-item-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 5px;
+  /* v40.2 — '읽음'/'지우기'는 손이 닿는 상자가 위아래로 12px씩 펴진다. 두 단추가
+     같은 높이에서 나란히 서므로 좌우로도 조금 여유를 준다(5 → 9px, 줄 높이는 그대로). */
+  gap: 9px;
   height: 0;
-  padding: 0 2px;
+  padding: 0 4px;
   opacity: 0;
   overflow: hidden;
   transition: height 0.15s ease, opacity 0.15s ease, padding 0.15s ease;
@@ -6917,7 +6919,7 @@ img, svg { display: block; }
 .notif-swipe:focus-within .notif-item-actions,
 .notif-swipe.is-swiping .notif-item-actions {
   height: 24px;
-  padding: 3px 2px 0;
+  padding: 3px 4px 0;
   opacity: 1;
 }
 
@@ -29214,5 +29216,5 @@ body.ga-lb-open { overflow: hidden; }
 .notif-swipe:focus-within .notif-item-actions,
 .notif-swipe.is-swiping .notif-item-actions {
   height: var(--tap);
-  padding: 11px 2px 0;
+  padding: 11px 4px 0;
 }
