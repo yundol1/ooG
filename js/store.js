@@ -11507,6 +11507,21 @@ class Store {
     return this.getGroupProfile(groupId).photos;
   }
 
+  /**
+   * v40.2 (39일차 · Sprint 39) — 모임 안에서 보는 **그 멤버의 모임 전용 앨범**(최대 4장).
+   *  · 나: 내 멤버십 사진 그대로.
+   *  · 다른 멤버: 명단 줄(`group_members.data.photos`)로 내려온 사진(없으면 대표 사진 한 장).
+   *  · 화면은 2장 이상일 때만 앨범을 펼친다(한 장은 이미 얼굴로 보이므로).
+   */
+  getGroupMemberAlbum(groupId, memberId) {
+    const me = this.currentUser || {};
+    const id = memberId || me.id;
+    if (id === me.id) return this.getGroupProfilePhotos(groupId);
+    const roster = this.getGroupRoster(groupId, { viewerRole: 'owner' });
+    const member = roster.members.find((m) => m.id === id);
+    return this.normalizeGroupProfilePhotos((member && member.photos) || []);
+  }
+
   /** 모임 전용 사진 순서 바꾸기 — 첫 장이 대표 사진이 된다. */
   moveGroupProfilePhoto(groupId, from, to) {
     if (!this.isGroupMember(groupId)) return { ok: false, reason: 'not_member' };
@@ -13488,6 +13503,9 @@ class Store {
     const myIdent = this.groupIdentity(groupId);
     const myName = myIdent.name;
     const myPhoto = myIdent.photoUrl || null;
+    /* v40.2 — 모임 전용 사진 여러 장(첫 장이 대표). 명단의 각 줄에 함께 실어
+       모임 안 '앨범'이 그 사람의 사진 2~4장을 그대로 펼칠 수 있게 한다. */
+    const myPhotos = this.getGroupProfilePhotos(groupId);
     const roleOfEntry = (id) => this.roleOf(groupId, id);
     /* 1) 모임장 */
     const leaderIsMe = group.leaderId === me.id;
@@ -13501,6 +13519,7 @@ class Store {
       isMe: leaderIsMe,
       avatarText: leaderIsMe ? (myName.charAt(0) || me.avatarText) : (group.leaderName || '그').charAt(0),
       photoUrl: leaderIsMe ? myPhoto : avatarOf(group.leaderId),
+      photos: leaderIsMe ? myPhotos.slice() : this.normalizeGroupProfilePhotos(group.leaderPhotos || []),
       gradient: leaderIsMe ? me.avatarGradient : GROUP_ROSTER_GRADIENTS[0],
       hobbies: leaderIsMe ? hobbyList(me.hobbies) : [],
       joinedAt: group.createdAt || null,
@@ -13518,6 +13537,8 @@ class Store {
         isMe,
         avatarText: m.avatarText || String(m.name).charAt(0),
         photoUrl: isMe ? myPhoto : (m.photoUrl || avatarOf(m.id)),
+        photos: isMe ? myPhotos.slice()
+          : this.normalizeGroupProfilePhotos(m.photos || (m.photoUrl ? [{ url: m.photoUrl }] : [])),
         gradient: m.gradient || GROUP_ROSTER_GRADIENTS[members.length % GROUP_ROSTER_GRADIENTS.length],
         hobbies: hobbyList(m.hobbies),
         joinedAt: m.joinedAt || null,
@@ -13536,6 +13557,7 @@ class Store {
         isMe,
         avatarText: p.authorAvatarText || String(p.authorName || '').charAt(0),
         photoUrl: isMe ? myPhoto : avatarOf(p.authorId),
+        photos: isMe ? myPhotos.slice() : [],
         gradient: p.authorGradient || GROUP_ROSTER_GRADIENTS[members.length % GROUP_ROSTER_GRADIENTS.length],
         hobbies: [],
         joinedAt: null,
@@ -13553,6 +13575,7 @@ class Store {
         isMe: true,
         avatarText: (myName || '').charAt(0) || me.avatarText,
         photoUrl: myPhoto,
+        photos: myPhotos.slice(),
         gradient: me.avatarGradient,
         hobbies: hobbyList(me.hobbies),
         joinedAt: null,

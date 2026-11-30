@@ -28868,3 +28868,351 @@ body.is-photo-crop { overflow: hidden; }
 .gp-photo-add-plus { font-size: 22px; font-weight: 700; line-height: 1; }
 .gp-photo-add-label { font-size: var(--fs-caption); font-weight: var(--fw-label); }
 .gp-hint { margin: 6px 0 0; font-size: var(--fs-caption); font-weight: var(--fw-meta); color: var(--text-muted); }
+
+/* ============================================================================
+ * v40.2 (39일차 · Sprint 39) — 손가락 하한 44px: 기존 화면 40종 보완
+ * ----------------------------------------------------------------------------
+ *  `docs/touch-audit-v40_1.md` 가 이름만 남긴 44px 미만 조작을 화면별로 고친다.
+ *  · 보이는 모양·줄 높이는 그대로 두고 **손가락이 닿는 넓이만** 넓힌다.
+ *    - 글자 단추·알약: `::after`(또는 `::before`) 투명 상자를 44px 로 펴는 기존 방식(34-8) 그대로.
+ *      `inset: min(0px, calc((var(--tap) - 100%) / -2))` — 모자란 축만 바깥으로 민다.
+ *    - 탭·칩처럼 상자가 곧 모양인 것: `min-height: 44px` + 컨테이너 여백을 줄여 **줄 높이를 유지**한다.
+ *  · 화면 순서: ① 홈 추천 탭·칩 ② 게시물 글자 단추 ③ 탐색 ④ 알림함.
+ *  · ③ 의 머리 칩·더보기·글쓰기 FAB 은 이미 34-8 목록에 있어 그대로 44 다(아래 감사로 확인만 한다).
+ * ========================================================================== */
+
+/* ---------------------------------------- ① 홈 추천 모임 탭·칩 */
+/* 알약 토글 40 → 44 (트랙 여백 3 → 1, 바깥 여백 4/10 → 2/8 : 전체 높이 46 그대로) */
+.home-rec-seg { margin: 2px 0 8px; padding: 1px; }
+.home-rec-seg-btn { min-height: var(--tap); }
+/* 카테고리 글자 탭 40 → 44 (위 2px 여백을 걷어 줄 높이 유지) */
+.home-rec-cats { margin: 0 -2px 8px; padding: 0 2px; }
+.home-rec-cat { min-height: var(--tap); }
+/* 정렬 칩 38 → 44 (컨테이너 위 여백을 걷고 아래 여백을 12 → 10) */
+.home-rec-chips { margin: 0 -2px 10px; padding: 0 2px; }
+.home-rec-chips .home-chip { min-height: var(--tap); }
+
+/* ---------------------------------------- ② 게시물 줄 안의 작은 글자 단추 */
+/* 작성자 이름(15) — 기존 ::after 상자를 41 → 44 로 (위아래 15px 씩, 좌우 8px 씩) */
+button.ig-author,
+button.ig-caption-author,
+button.ig-comment-name,
+button.feed-comment-author,
+button.post-comment-name,
+button.feed-author-name,
+button.caption-author,
+button.post-author,
+button.post-detail-author { position: relative; }
+button.ig-author::after,
+button.ig-caption-author::after,
+button.ig-comment-name::after,
+button.feed-comment-author::after,
+button.post-comment-name::after,
+button.feed-author-name::after,
+button.caption-author::after,
+button.post-author::after,
+button.post-detail-author::after {
+  top: 50%;
+  left: -8px;
+  width: auto;
+  right: -8px;
+  min-width: var(--tap);
+  height: var(--tap);
+  transform: translateY(-50%);
+}
+/* 좋아요한 사람 줄(32) · 댓글 모두 보기(32) · 댓글 달기(36) · 댓글 아이디(15) */
+.ig-likers,
+.ig-comments-all,
+.ig-add-comment,
+.ig-comment-handle { position: relative; }
+.ig-likers::after,
+.ig-comments-all::after,
+.ig-add-comment::after,
+.ig-comment-handle::after {
+  content: '';
+  position: absolute;
+  inset: min(0px, calc((var(--tap) - 100%) / -2));
+  border-radius: 8px;
+}
+/* 피드 아바타(38×38) — 상자가 overflow:hidden 이라 ::after 가 잘린다.
+   사진 모서리는 img 에 둥글림을 주어 원형 그대로 두고, 상자만 넘침을 연다. */
+.ig-avatar-person { overflow: visible; }
+.ig-avatar-person .ig-avatar-img { border-radius: 999px; }
+.ig-avatar-person::after {
+  content: '';
+  position: absolute;
+  inset: min(0px, calc((var(--tap) - 100%) / -2));
+  border-radius: 999px;
+}
+/* 홈 피드 일정 줄 '내 일정' 알약(30)은 ::after 장식이 이미 44 로 펴고 있다 — 그대로 둔다. */
+
+/* ---------------------------------------- ③ 탐색 (머리 칩·더보기·FAB) */
+/* 34-8 목록이 이미 44 로 펴고 있다. 여기서는 줄 높이를 건드리지 않는다는 것만 남긴다. */
+.explore-toolbar-slim { min-height: var(--tap); }
+
+/* ---------------------------------------- ④ 알림함 필터·도구·처리 */
+.notif-filter,
+.notif-unread-toggle,
+.notif-read-all,
+.notif-act { position: relative; }
+.notif-filter::after,
+.notif-unread-toggle::after,
+.notif-read-all::after,
+.notif-act::after {
+  content: '';
+  position: absolute;
+  inset: min(0px, calc((var(--tap) - 100%) / -2));
+  border-radius: 999px;
+}
+/* 필터 줄은 **가로 스크롤 상자**라, 칩이 펀 상자가 상자 밖으로 나가면 잘린다.
+   상자 안쪽에 위아래 8px 여백을 두어 44px 상자가 그 안에 들어오게 한다(줄 높이는 그대로). */
+.notif-filters { padding-top: 8px; padding-bottom: 8px; }
+.notif-tools { padding-top: 9px; padding-bottom: 9px; }
+
+/* 검색 입력은 배율(0.875) 때문에 딱 44 에 걸린다 — 1px 여유를 준다(보이는 크기는 그대로). */
+.azit-search .input-shrink > input,
+.explore-search .input-shrink > input,
+.subscreen-search .input-shrink > input,
+.home-browse-search .input-shrink > input,
+.search-box .input-shrink > input { min-height: calc(var(--tap) / 0.875 + 1px); }
+
+/* 카테고리 글자 탭은 폭이 23px 남짓(2글자)이라 위아래만으로는 모자라다 —
+   좌우로 11px 씩 투명 상자를 펴 44px 를 채운다(글자 사이 18px 간격은 그대로). */
+.home-rec-cat { position: relative; }
+.home-rec-cat::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -11px;
+  right: -11px;
+}
+
+/* 게시물 상세(탐색 글) — ⋯ · 하트 · 숫자 · 모임 보기 · 댓글 아바타도 같은 하한으로.
+   상자가 34px·24px 인 아바타는 overflow:hidden 이라 ::after 가 잘린다 —
+   사진 모서리만 img 에 둥글림을 주고 상자 넘침을 연다(홈 피드 아바타와 같은 방식). */
+.ig-more,
+.post-detail-like,
+.post-detail-count,
+.post-detail-group,
+.post-detail-avatar,
+.post-comment-avatar { position: relative; }
+.ig-more::after,
+.post-detail-like::after,
+.post-detail-group::after,
+.post-detail-count::after {
+  content: '';
+  position: absolute;
+  inset: min(0px, calc((var(--tap) - 100%) / -2));
+  border-radius: 10px;
+}
+.post-detail-avatar,
+.post-comment-avatar { overflow: visible; }
+.post-detail-avatar .avatar-img,
+.post-comment-avatar .avatar-img { border-radius: 999px; }
+.post-detail-avatar::after,
+.post-comment-avatar::after {
+  content: '';
+  position: absolute;
+  inset: min(0px, calc((var(--tap) - 100%) / -2));
+  border-radius: 999px;
+}
+/* 34-8 이 남겨 둔 예외 — 상세 액션 줄의 숫자·하트는 폭이 21~35px 이라 좌우 4px 로는 모자란다.
+   투명 상자 대신 **상자 자체를 44px 로** 넓힌다(액션 줄은 1px 간격이라 상자를 펴면 이웃을 덮는다). */
+.post-detail-actionbar .post-detail-count,
+.post-detail-actionbar .post-detail-like {
+  min-width: var(--tap);
+  justify-content: center;
+}
+.post-detail-actionbar .post-detail-count::after,
+.post-detail-actionbar .post-detail-like::after {
+  inset: 0;
+  transform: none;
+}
+
+/* ============================================================================
+ * v40.2 (39일차 · Sprint 39) — 모임 전용 앨범 · 풀스크린 라이트박스
+ * ----------------------------------------------------------------------------
+ *  모임 전용 사진은 최대 4장인데 그동안 첫 장(대표)만 얼굴로 보였다.
+ *  모임 안 내정보와 멤버 상세에서 2~4번째를 한 줄로 펼치고, 누르면 크게 본다.
+ *  · 썸네일 84×84 (손가락 하한 44 이상) · 둥근 12px · 얇은 구분선(박스 없음)
+ *  · 대표(1번)만 '대표' 표시 — 글자는 11px 이상, 대비 4.5:1 이상
+ *  · 라이트박스: 어두운 판 · 좌우 44px 버튼 · 점 표시 · 닫기 44px
+ * ========================================================================== */
+.ga-block { margin-top: 2px; }
+.ga-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x mandatory;
+  padding: 2px 0 4px;
+  margin: 0 -2px;
+  touch-action: pan-x pan-y;
+}
+.ga-strip::-webkit-scrollbar { display: none; }
+.ga-thumb {
+  position: relative;
+  flex: 0 0 auto;
+  width: 84px;
+  height: 84px;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0;
+  border: 1px solid var(--divider);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--fill-subtle);
+  scroll-snap-align: start;
+  cursor: zoom-in;
+}
+.ga-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ga-thumb.is-lead { border-color: var(--green-soft-border); }
+.ga-badge {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: #0B1F16;
+  color: #FFFFFF;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-label);
+  line-height: 1.35;
+}
+[data-theme="dark"] .ga-badge { background: #EDFDF6; color: #06281C; }
+.ga-count {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-meta);
+  color: var(--text-muted);
+}
+.member-detail-album { margin: 10px 0 2px; }
+.member-detail-album .member-detail-label { display: block; margin-bottom: 4px; }
+
+/* ---- 라이트박스 ---- */
+body.ga-lb-open { overflow: hidden; }
+.ga-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  display: flex;
+  flex-direction: column;
+  background: rgba(6, 10, 9, 0.96);
+  color: #FFFFFF;
+}
+.ga-lightbox[hidden] { display: none; }
+.ga-lb-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 2px;
+  padding-top: calc(8px + env(safe-area-inset-top, 0px));
+}
+.ga-lb-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-small);
+  font-weight: var(--fw-label);
+  color: #FFFFFF;
+}
+.ga-lb-count {
+  flex: 0 0 auto;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-label);
+  color: #D6E3DC;
+}
+.ga-lb-close {
+  flex: 0 0 auto;
+  width: var(--tap);
+  height: var(--tap);
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+.ga-lb-stage {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  overflow: hidden;
+  touch-action: pan-y;
+}
+.ga-lb-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.ga-lb-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: var(--tap);
+  height: var(--tap);
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  color: #FFFFFF;
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+}
+.ga-lb-nav.prev { left: 10px; }
+.ga-lb-nav.next { right: 10px; }
+.ga-lb-nav[hidden] { display: none; }
+.ga-lb-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--tap);
+  padding: 10px 0 calc(16px + env(safe-area-inset-bottom, 0px));
+}
+.ga-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.4);
+  transition: width 0.16s ease, background 0.16s ease;
+}
+.ga-dot.on { width: 18px; border-radius: 4px; background: #FFFFFF; }
+@media (prefers-reduced-motion: reduce) {
+  .ga-thumb, .ga-lb-nav, .ga-dot::after { transition: none; }
+}
+
+/* 모임 공간 슬림 헤더의 세 버튼(뒤로 36 · 내 원형 34 · 메뉴 36)도 44px 하한으로.
+   원형 테두리·사진 크기는 그대로 두고 투명 상자만 펀다. */
+.group-header-back,
+.group-header-act,
+.group-header-me { position: relative; }
+.group-header-back::after,
+.group-header-act::after,
+.group-header-me::after {
+  content: '';
+  position: absolute;
+  inset: min(0px, calc((var(--tap) - 100%) / -2));
+  border-radius: 999px;
+}
+/* 내 원형은 overflow:hidden 이라 ::after 가 잘린다 — 사진 모서리만 둥글게 하고 넘침을 연다. */
+.group-header-me { overflow: visible; }
+.group-header-me .group-header-me-face,
+.group-header-me .group-header-me-img { border-radius: 999px; }
+
+/* 알림의 '읽음/지우기'(22px)는 액션 줄이 열렸을 때만 보인다. 그 줄은 height 로 열고 닫으므로
+   열린 높이를 44px 로 두고 위 11px 여백을 주면, 버튼이 펀 44px 상자가 줄 안에 정확히 들어온다. */
+.notif-swipe:hover .notif-item-actions,
+.notif-swipe:focus-within .notif-item-actions,
+.notif-swipe.is-swiping .notif-item-actions {
+  height: var(--tap);
+  padding: 11px 2px 0;
+}

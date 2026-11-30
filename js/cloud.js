@@ -507,6 +507,9 @@
                 avatarText: (g.leaderName || '?').charAt(0),
                 gradient: null,
                 photoUrl: (g.coverIconPreset ? null : null),
+                /* v40.2 — 모임장이 나면 내 모임 전용 사진 여러 장도 함께 올린다. */
+                photos: (g.leaderId === me && global.appStore && global.appStore.getGroupProfile)
+                  ? (global.appStore.getGroupProfile(g.id).photos || undefined) : undefined,
                 joinedAt: g.createdAt || null
               }
             });
@@ -523,6 +526,8 @@
                 avatarText: m.avatarText || '',
                 gradient: m.gradient || m.avatarGradient || null,
                 photoUrl: m.photoUrl || null,
+                /* v40.2 — 모임 전용 사진 여러 장(첫 장이 대표). 옛 줄에는 없다. */
+                photos: (Array.isArray(m.photos) && m.photos.length) ? m.photos : undefined,
                 joinedAt: m.joinedAt || null
               }
             });
@@ -1555,9 +1560,16 @@
             avatarText: (m.data && m.data.avatarText) || ((m.data && m.data.nickname) || '?').charAt(0),
             gradient: (m.data && m.data.gradient) || null,
             photoUrl: (m.data && m.data.photoUrl) || null,
+            /* v40.2 — 모임 전용 사진 여러 장(2~4번째를 모임 안 앨범에서 본다). */
+            photos: (m.data && Array.isArray(m.data.photos) && m.data.photos.length) ? m.data.photos : null,
             role: m.role === 'owner' ? 'leader' : (m.role === 'staff' ? 'staff' : 'member'),
             joinedAt: (m.data && m.data.joinedAt) || null
           }));
+        /* v40.2 — 모임장(멤버 목록에서 빠지는 owner 줄)의 모임 전용 사진도 따로 실어 둔다. */
+        const ownerRow = (memberRowsByGroup[r.id] || []).find((m) => m.role === 'owner');
+        if (ownerRow && ownerRow.data && Array.isArray(ownerRow.data.photos) && ownerRow.data.photos.length) {
+          g.leaderPhotos = ownerRow.data.photos;
+        }
         const mine = (memberRowsByGroup[r.id] || []).find((m) => m.user_id === me.id);
         if (mine) g.myRole = mine.role;
         if (r.owner_id) g.leaderId = r.owner_id;
@@ -1954,8 +1966,12 @@
               id: rec.user_id, name: (rec.data && rec.data.nickname) || '',
               avatarText: (rec.data && rec.data.avatarText) || '', gradient: (rec.data && rec.data.gradient) || null,
               photoUrl: (rec.data && rec.data.photoUrl) || null,
+              photos: (rec.data && Array.isArray(rec.data.photos) && rec.data.photos.length) ? rec.data.photos : null,
               role: rec.role === 'owner' ? 'leader' : (rec.role === 'staff' ? 'staff' : 'member')
             });
+          }
+          if (type !== 'DELETE' && rec.role === 'owner' && rec.data && Array.isArray(rec.data.photos)) {
+            g.leaderPhotos = rec.data.photos;
           }
           g.members = list;
         }

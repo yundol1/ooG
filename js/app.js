@@ -789,6 +789,19 @@ document.addEventListener('DOMContentLoaded', () => {
     profileStats: $('#profile-stats'),
     profilePhotoMini: $('#profile-photo-mini'),
     profilePhotoCount: $('#profile-photo-count'),
+    /* v40.2 (39일차 · Sprint 39) — 모임 전용 앨범(2~4장) + 크게 보기 */
+    profileAlbumBlock: $('#profile-album-block'),
+    profileAlbumStrip: $('#profile-album-strip'),
+    profileAlbumCount: $('#profile-album-count'),
+    gaLightbox: $('#ga-lightbox'),
+    gaLbImg: $('#ga-lb-img'),
+    gaLbTitle: $('#ga-lb-title'),
+    gaLbCount: $('#ga-lb-count'),
+    gaLbDots: $('#ga-lb-dots'),
+    gaLbStage: $('#ga-lb-stage'),
+    gaLbPrev: $('#ga-lb-prev'),
+    gaLbNext: $('#ga-lb-next'),
+    gaLbClose: $('#ga-lb-close'),
     profileUpcomingList: $('#profile-upcoming-list'),
     profileUpcomingCount: $('#profile-upcoming-count'),
     profilePastList: $('#profile-past-list'),
@@ -7386,6 +7399,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const hobbyTags = (member.hobbies || []).map((h) => `<span class="member-hobby">${escapeHtml(h.name)}</span>`).join('');
     const dmEnabled = store.getGroupDmPolicy(grp.id).enabled;
     const iAmLeader = store.isGroupLeader(grp.id);
+    /* v40.2 — 이 사람의 모임 전용 사진이 2장 이상이면 펼친 자리에 앨범 줄을 둔다. */
+    const albumThumbs = groupAlbumThumbsHTML(grp.id, member.id, member.name);
     return `
       <div class="member-row-wrap ${open ? 'is-open' : ''}">
         <button class="member-row" data-member-open="${member.id}" type="button"
@@ -7405,6 +7420,10 @@ document.addEventListener('DOMContentLoaded', () => {
             <span class="member-detail-cell"><span class="member-detail-label">가입</span><span class="member-detail-value">${escapeHtml(member.joinedLabel)}</span></span>
             <span class="member-detail-cell"><span class="member-detail-label">역할</span><span class="member-detail-value">${member.isMe && memberRole === 'member' ? '나' : store.roleLabel(memberRole)}</span></span>
           </div>
+          ${albumThumbs ? `<div class="member-detail-album">
+            <span class="member-detail-label">모임 전용 앨범 <span class="ga-count">${store.getGroupMemberAlbum(grp.id, member.id).length}</span></span>
+            <div class="ga-strip">${albumThumbs}</div>
+          </div>` : ''}
           <div class="member-detail-actions">
             ${member.isMe
               ? '<button class="btn-secondary" data-member-myinfo="1" type="button">내정보 보기</button>'
@@ -10416,6 +10435,54 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   const membersClose = $('#btn-close-members');
   membersClose && membersClose.addEventListener('click', () => closeModal(el.membersModal));
+
+  /* ------------------------------------------------- v40.2 — 모임 전용 앨범 */
+  /* 썸네일(내정보·멤버 시트 어디서든) → 그 사람 사진을 크게. */
+  document.addEventListener('click', (e) => {
+    const thumb = e.target.closest('[data-ga-open]');
+    if (thumb) {
+      e.preventDefault();
+      const wrap = thumb.closest('.member-row-wrap');
+      const raw = wrap ? ((wrap.querySelector('.member-row-name') || {}).textContent || '') : '';
+      const name = raw.replace(/모임장|운영진|멤버|^\s*나\s*/g, '').trim();
+      openGroupAlbumLightbox(thumb.dataset.gaOpen, thumb.dataset.gaMember || '',
+        Number(thumb.dataset.gaIndex), name || (thumb.dataset.gaMember ? '멤버' : '내'));
+      return;
+    }
+  });
+  const albumEdit = $('#btn-profile-album-edit');
+  albumEdit && albumEdit.addEventListener('click', () => {
+    const grp = homeGroup();
+    if (grp) openGroupProfileSetup(grp.id, { manual: true });
+  });
+  if (el.gaLbClose) el.gaLbClose.addEventListener('click', closeGroupAlbumLightbox);
+  if (el.gaLbPrev) el.gaLbPrev.addEventListener('click', () => stepGroupAlbum(-1));
+  if (el.gaLbNext) el.gaLbNext.addEventListener('click', () => stepGroupAlbum(1));
+  if (el.gaLightbox) {
+    /* 바깥(어두운 판)을 누르면 닫는다 — 사진·버튼 위는 그대로. */
+    el.gaLightbox.addEventListener('click', (e) => {
+      if (e.target === el.gaLightbox || e.target === el.gaLbStage) closeGroupAlbumLightbox();
+    });
+    /* 손가락으로 좌우 넘김(40px 이상 끌면 한 장). */
+    let swipeX = null;
+    el.gaLbStage && el.gaLbStage.addEventListener('touchstart', (e) => {
+      swipeX = e.touches && e.touches[0] ? e.touches[0].clientX : null;
+    }, { passive: true });
+    el.gaLbStage && el.gaLbStage.addEventListener('touchend', (e) => {
+      if (swipeX === null) return;
+      const t = e.changedTouches && e.changedTouches[0];
+      const dx = t ? t.clientX - swipeX : 0;
+      swipeX = null;
+      if (Math.abs(dx) < 40) return;
+      stepGroupAlbum(dx < 0 ? 1 : -1);
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (!isAlbumLightboxOpen()) return;
+    if (e.key === 'Escape') { e.preventDefault(); closeGroupAlbumLightbox(); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); stepGroupAlbum(-1); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); stepGroupAlbum(1); }
+  });
 
   /* ---------------------------------------------------- 공지 바 → 공지 시트 */
   if (el.homeNoticeBar) {
@@ -19344,6 +19411,7 @@ document.addEventListener('DOMContentLoaded', () => {
         </button>`).join('')
       : `<p class="profile-block-empty">${grp ? '이 모임에 올린 글이 아직 없어요 · 모임 피드에서 첫 글을 남겨보세요.' : '아직 올린 피드가 없어요 · 피드 탭에서 첫 사진을 올려보세요.'}</p>`;
     renderProfileGroupRings(grp);
+    renderProfileGroupAlbum();
   }
 
   /** 이 모임에 올린 내 사진 — 바깥 내 프로필의 사진 원형 줄과 같은 모양으로 작게. */
@@ -19362,6 +19430,118 @@ document.addEventListener('DOMContentLoaded', () => {
       const n = grp ? store.getMyGroupPosts(grp.id).filter((p) => p.photoUrl).length : 0;
       el.profilePhotoCount.textContent = String(n);
     }
+  }
+
+  /* ==========================================================================
+   * v40.2 (39일차 · Sprint 39) — 모임 전용 앨범 (사진 2~4장을 모임 안에서 본다)
+   * ------------------------------------------------------------------------
+   *  11/30 루키 님 확정: 모임 전용 프로필 사진을 최대 4장 올릴 수 있게 됐지만(v40.1)
+   *  화면에는 첫 장(대표)만 보였고 2~4번째를 볼 자리가 없었다.
+   *   · 보이는 곳 ① 모임 안 내정보(#tab-profile)의 '모임 전용 앨범' 줄
+   *              ② 전체 멤버 시트에서 한 사람을 펼쳤을 때의 앨범 줄
+   *   · 사진이 **한 장뿐이거나 없으면 아무것도 그리지 않는다**(빈 앨범 UI 금지).
+   *   · 누르면 풀스크린 라이트박스 — 좌우 넘김(손가락·화살표)·점 표시·닫기 44px.
+   *   · 미가입자가 보는 모임 소개 카드의 멤버 잠금 규칙(v40.0)은 건드리지 않는다.
+   * ====================================================================== */
+  const albumLb = { photos: [], index: 0, title: '', groupId: null };
+
+  /** 그 멤버의 모임 전용 사진 썸네일 줄(2장 이상일 때만 HTML 을 돌려준다). */
+  function groupAlbumThumbsHTML(groupId, memberId, name) {
+    const photos = store.getGroupMemberAlbum(groupId, memberId);
+    if (photos.length < 2) return '';
+    const who = name || '내';
+    return photos.map((p, i) => `
+      <button class="ga-thumb${i === 0 ? ' is-lead' : ''}" type="button"
+              data-ga-open="${escapeHtml(groupId)}" data-ga-member="${escapeHtml(memberId || '')}"
+              data-ga-index="${i}"
+              aria-label="${escapeHtml(who)} 모임 전용 사진 ${i + 1}번 크게 보기${i === 0 ? ' (대표)' : ''}">
+        <img src="${escapeHtml(p.url)}" alt="" loading="lazy" decoding="async">
+        ${i === 0 ? '<span class="ga-badge">대표</span>' : ''}
+      </button>`).join('');
+  }
+
+  /** 모임 안 내정보의 '모임 전용 앨범' — 모임 밖이거나 사진이 1장 이하면 접는다. */
+  function renderProfileGroupAlbum() {
+    if (!el.profileAlbumBlock) return;
+    const grp = isGroupMode() ? homeGroup() : null;
+    const photos = grp ? store.getGroupMemberAlbum(grp.id) : [];
+    const show = !!grp && photos.length >= 2;
+    el.profileAlbumBlock.hidden = !show;
+    if (!show) {
+      if (el.profileAlbumStrip) el.profileAlbumStrip.innerHTML = '';
+      if (el.profileAlbumCount) el.profileAlbumCount.textContent = '0';
+      return;
+    }
+    if (el.profileAlbumCount) el.profileAlbumCount.textContent = String(photos.length);
+    if (el.profileAlbumStrip) el.profileAlbumStrip.innerHTML = groupAlbumThumbsHTML(grp.id, '', '내');
+  }
+
+  /** 라이트박스 한 장 그리기 — 사진·번호·점·좌우 버튼 상태. */
+  function paintGroupAlbumLightbox() {
+    if (!el.gaLightbox) return;
+    const total = albumLb.photos.length;
+    const cur = albumLb.photos[albumLb.index] || { url: '' };
+    if (el.gaLbImg) {
+      el.gaLbImg.src = cur.url;
+      el.gaLbImg.alt = `${albumLb.title} 사진 ${albumLb.index + 1} / ${total}`;
+    }
+    if (el.gaLbTitle) el.gaLbTitle.textContent = albumLb.title || '모임 전용 앨범';
+    if (el.gaLbCount) el.gaLbCount.textContent = `${albumLb.index + 1} / ${total}`;
+    if (el.gaLbDots) {
+      /* 점은 **표시**다 — 넘기는 일은 좌우 버튼(44px)·손가락 스와이프가 맡는다.
+         (점을 버튼으로 두면 8px 짜리 조작이 생겨 손가락 하한을 어긴다.) */
+      el.gaLbDots.innerHTML = total < 2 ? '' : albumLb.photos.map((_, i) => `
+        <span class="ga-dot${i === albumLb.index ? ' on' : ''}" aria-hidden="true"></span>`).join('');
+      el.gaLbDots.setAttribute('aria-label', `${albumLb.index + 1} / ${total}`);
+    }
+    const single = total < 2;
+    if (el.gaLbPrev) { el.gaLbPrev.hidden = single; el.gaLbPrev.disabled = single; }
+    if (el.gaLbNext) { el.gaLbNext.hidden = single; el.gaLbNext.disabled = single; }
+  }
+
+  /** 라이트박스 열기 — 그 멤버의 모임 전용 사진을 그 자리에서 크게. */
+  function openGroupAlbumLightbox(groupId, memberId, index, name) {
+    if (!el.gaLightbox) return;
+    const photos = store.getGroupMemberAlbum(groupId, memberId);
+    if (!photos.length) return;
+    const grp = store.getGroup(groupId);
+    albumLb.photos = photos.slice();
+    albumLb.groupId = groupId;
+    albumLb.title = `${name || (memberId ? '멤버' : '내')} 모임 전용 앨범`
+      + (grp ? ` · ${grp.name}` : '');
+    const at = Number(index);
+    albumLb.index = Number.isInteger(at) && at >= 0 && at < photos.length ? at : 0;
+    albumLb.returnFocus = document.activeElement;
+    el.gaLightbox.hidden = false;
+    document.body.classList.add('ga-lb-open');
+    paintGroupAlbumLightbox();
+    if (el.gaLbClose) el.gaLbClose.focus();
+  }
+
+  function closeGroupAlbumLightbox() {
+    if (!el.gaLightbox || el.gaLightbox.hidden) return;
+    el.gaLightbox.hidden = true;
+    document.body.classList.remove('ga-lb-open');
+    albumLb.photos = [];
+    albumLb.index = 0;
+    if (albumLb.returnFocus && albumLb.returnFocus.focus) {
+      try { albumLb.returnFocus.focus(); } catch (e) { /* 포커스 복귀는 실패해도 된다 */ }
+    }
+    albumLb.returnFocus = null;
+  }
+
+  /** 좌우 넘김(끝에서 멈춘다 — 처음으로 돌지 않는다). */
+  function stepGroupAlbum(delta) {
+    const total = albumLb.photos.length;
+    if (total < 2) return;
+    const next = Math.min(total - 1, Math.max(0, albumLb.index + delta));
+    if (next === albumLb.index) return;
+    albumLb.index = next;
+    paintGroupAlbumLightbox();
+  }
+
+  function isAlbumLightboxOpen() {
+    return !!(el.gaLightbox && !el.gaLightbox.hidden);
   }
 
   /** 곧 있을 모임 · 다녀온 모임 — 이 모임 안에서 내가 참석하는/참석했던 일정 한 줄씩.
@@ -22551,6 +22731,22 @@ document.addEventListener('DOMContentLoaded', () => {
       note: (gpNode('gp-upload-note') || {}).textContent || '',
       profile: gid ? store.getGroupProfile(gid) : null
     }),
+    /* v40.2 — 모임 전용 앨범(사진 2~4장) 보기 */
+    openGroupAlbum: (gid, mid, idx) => openGroupAlbumLightbox(gid, mid, idx),
+    closeGroupAlbum: closeGroupAlbumLightbox,
+    getGroupAlbumState: () => ({
+      open: isAlbumLightboxOpen(),
+      index: albumLb.index,
+      total: albumLb.photos.length,
+      title: albumLb.title,
+      countLabel: el.gaLbCount ? el.gaLbCount.textContent : '',
+      dots: el.gaLbDots ? el.gaLbDots.querySelectorAll('.ga-dot').length : 0,
+      onDot: el.gaLbDots ? [...el.gaLbDots.querySelectorAll('.ga-dot')].findIndex((d) => d.classList.contains('on')) : -1,
+      img: el.gaLbImg ? el.gaLbImg.getAttribute('src') : '',
+      thumbs: el.profileAlbumStrip ? el.profileAlbumStrip.querySelectorAll('.ga-thumb').length : 0,
+      blockHidden: el.profileAlbumBlock ? el.profileAlbumBlock.hidden : null
+    }),
+    renderProfileGroupAlbum,
     /* v39.4 — 모임 전용 프로필 사진 즉시 업로드(테스트·미리보기용). */
     setGroupProfilePhoto: (dataUrl, index) => {
       if (!ui.gp) return Promise.resolve({ ok: false, reason: 'no_modal' });
