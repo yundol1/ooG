@@ -33,7 +33,7 @@
   <!-- ===== PWA (Sprint 5) — 홈 화면에 추가 · 앱처럼 실행 ===== -->
   <link rel="manifest" href="manifest.json">
   <!-- v39.9 (#27907) — 기기에 남은 옛 JS 를 알아채기 위한 표식(version.json 과 짝) -->
-  <meta name="oog-version" content="v40.2">
+  <meta name="oog-version" content="v40.3">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -43,7 +43,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2310B981'/%3E%3Ctext x='32' y='42' font-family='sans-serif' font-size='30' font-weight='800' fill='white' text-anchor='middle'%3EooG%3C/text%3E%3C/svg%3E">
   <meta name="description" content="ooG(우그) - 취미로 이어지는 사람과 모임">
   <title>ooG(우그) - 취미로 이어지는 사람과 모임</title>
-  <link rel="stylesheet" href="css/style.css?v=40.2">
+  <link rel="stylesheet" href="css/style.css?v=40.3">
 </head>
 <body>
   <noscript>
@@ -630,7 +630,7 @@
               <section class="myprofile-stats" id="profile-stats" aria-label="이 모임에서의 내 활동"><!-- JS --></section>
               <div class="mp-rings-line">
                 <div class="myprofile-photo-mini mp-rings" id="profile-photo-mini" role="group" aria-label="이 모임에 올린 내 사진"><!-- JS --></div>
-                <p class="mp-photos-note" id="profile-photos-note">모임 사진 <span class="album-count" id="profile-photo-count">0</span></p>
+                <p class="mp-photos-note" id="profile-photos-note">내가 올린 글 사진 <span class="album-count" id="profile-photo-count">0</span></p>
               </div>
             </div>
           </div>
@@ -644,9 +644,11 @@
              · 사진이 한 장뿐이거나 없으면 이 블록은 통째로 접힌다(빈 앨범 UI 없음). -->
         <section class="profile-block ga-block" id="profile-album-block" aria-labelledby="profile-album-title" hidden>
           <div class="profile-block-head">
-            <h3 class="profile-block-title" id="profile-album-title">모임 전용 앨범 <span class="section-count" id="profile-album-count">0</span></h3>
+            <h3 class="profile-block-title" id="profile-album-title">모임 전용 프로필 앨범 <span class="section-count" id="profile-album-count">0</span></h3>
             <button class="text-btn" id="btn-profile-album-edit" type="button">사진 관리</button>
           </div>
+          <!-- v40.3 — '내가 올린 글 사진'과 헷갈리지 않게 한 줄 설명 -->
+          <p class="profile-block-sub" id="profile-album-sub">이 모임에서만 쓰는 내 얼굴 사진이에요</p>
           <div class="ga-strip" id="profile-album-strip" role="group" aria-label="이 모임에서 쓰는 내 사진"><!-- JS --></div>
         </section>
 
@@ -1907,13 +1909,21 @@
 
         <div class="chat-messages group-chat-messages" id="group-chat-messages" aria-live="polite"><!-- JS --></div>
 
+        <!-- v40.3 (40일차) — 사진·파일 첨부 미리보기 줄(고른 것 하나) -->
+        <div class="chat-attach-tray" id="group-chat-attach-tray" role="status" aria-live="polite" hidden><!-- JS --></div>
+
         <form class="chat-input-bar" id="group-chat-form">
+          <button class="chat-attach-btn" id="btn-group-chat-attach" type="button" aria-label="사진·파일 첨부">
+            <span class="oo-icon-20" aria-hidden="true" data-oog-icon="plus"></span>
+          </button>
           <span class="input-shrink">
             <input type="text" class="chat-input" id="group-chat-input" placeholder="모임원에게 한마디" maxlength="500" autocomplete="off" aria-label="단체 채팅 입력">
           </span>
-          <button type="submit" class="chat-send-btn" aria-label="메시지 보내기">
+          <button type="submit" class="chat-send-btn" id="btn-group-chat-send" aria-label="메시지 보내기">
             <span class="oo-icon-18" aria-hidden="true" data-oog-icon="send"></span>
           </button>
+          <input class="photo-file" id="group-chat-file" type="file" hidden
+                 accept="image/*,application/pdf,text/plain,.doc,.docx,.hwp,.hwpx,.ppt,.pptx,.xls,.xlsx,.zip">
         </form>
       </div>
     </div>
@@ -1940,13 +1950,21 @@
 
         <div class="chat-messages" id="chat-messages" aria-live="polite"><!-- JS --></div>
 
+        <!-- v40.3 (40일차) — 사진·파일 첨부 미리보기 줄(고른 것 하나) -->
+        <div class="chat-attach-tray" id="chat-attach-tray" role="status" aria-live="polite" hidden><!-- JS --></div>
+
         <form class="chat-input-bar" id="chat-form">
+          <button class="chat-attach-btn" id="btn-chat-attach" type="button" aria-label="사진·파일 첨부">
+            <span class="oo-icon-20" aria-hidden="true" data-oog-icon="plus"></span>
+          </button>
           <span class="input-shrink">
             <input type="text" class="chat-input" id="chat-input" placeholder="메시지를 입력하세요" maxlength="500" autocomplete="off" aria-label="메시지 입력">
           </span>
           <button type="submit" class="chat-send-btn" id="btn-chat-send" aria-label="메시지 보내기">
             <span class="oo-icon-18" aria-hidden="true" data-oog-icon="send"></span>
           </button>
+          <input class="photo-file" id="chat-file" type="file" hidden
+                 accept="image/*,application/pdf,text/plain,.doc,.docx,.hwp,.hwpx,.ppt,.pptx,.xls,.xlsx,.zip">
         </form>
       </div>
     </div>
@@ -2365,7 +2383,7 @@
   <div class="ga-lightbox" id="ga-lightbox" role="dialog" aria-modal="true"
        aria-label="모임 전용 앨범 크게 보기" hidden>
     <div class="ga-lb-top">
-      <span class="ga-lb-title" id="ga-lb-title">모임 전용 앨범</span>
+      <span class="ga-lb-title" id="ga-lb-title">모임 전용 프로필 앨범</span>
       <span class="ga-lb-count" id="ga-lb-count">1 / 1</span>
       <button class="ga-lb-close" id="ga-lb-close" type="button" aria-label="닫기">&times;</button>
     </div>
@@ -2377,10 +2395,10 @@
     <div class="ga-lb-dots" id="ga-lb-dots" role="tablist" aria-label="사진 고르기"><!-- JS --></div>
   </div>
 
-  <script src="js/icons.js?v=40.2"></script>
-  <script src="js/store.js?v=40.2"></script>
-  <script src="js/api.js?v=40.2"></script>
-  <script src="js/cloud.js?v=40.2"></script>
-  <script src="js/app.js?v=40.2"></script>
+  <script src="js/icons.js?v=40.3"></script>
+  <script src="js/store.js?v=40.3"></script>
+  <script src="js/api.js?v=40.3"></script>
+  <script src="js/cloud.js?v=40.3"></script>
+  <script src="js/app.js?v=40.3"></script>
 </body>
 </html>

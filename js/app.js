@@ -105,6 +105,7 @@ document.addEventListener('DOMContentLoaded', () => {
     exploreRendered: false,
     exploreCols: null,           // [{node, height}, {node, height}] 메이슨리 열 상태
     openRoomId: null,            // 열려 있는 1:1 대화방
+    attach: null,                // v40.3 — 지금 고른 채팅 첨부(사진·파일) { key, item, promise }
     typingRoomId: null,          // 상대가 답장을 쓰는 중인 방 (인디케이터)
     replyTimer: null,
     postSheetId: null,           // 열린 게시글 상세
@@ -583,6 +584,10 @@ document.addEventListener('DOMContentLoaded', () => {
     groupChatSub: $('#group-chat-sub'),
     groupChatInput: $('#group-chat-input'),
     groupChatForm: $('#group-chat-form'),
+    /* v40.3 — 사진·파일 첨부 버튼 · 숨은 파일 선택 · 미리보기 줄 */
+    groupChatAttachBtn: $('#btn-group-chat-attach'),
+    groupChatFile: $('#group-chat-file'),
+    groupChatAttachTray: $('#group-chat-attach-tray'),
     chatGroupRooms: $('#chat-group-rooms'),
     chatGroupCount: $('#chat-group-count'),
     /* v36.1 — 일정 단톡방 줄 · 게스트 전용 화면 */
@@ -780,6 +785,10 @@ document.addEventListener('DOMContentLoaded', () => {
     chatRoomHobby: $('#chat-room-hobby'),
     chatInput: $('#chat-input'),
     chatForm: $('#chat-form'),
+    /* v40.3 — 1:1 대화도 같은 첨부 */
+    chatAttachBtn: $('#btn-chat-attach'),
+    chatFile: $('#chat-file'),
+    chatAttachTray: $('#chat-attach-tray'),
     profileNickname: $('#profile-nickname'),
     profileBio: $('#profile-bio'),
     profileHandle: $('#profile-handle'),
@@ -952,10 +961,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const PROFILE_PHOTO_MAX = 1600;
   const PROFILE_PHOTO_QUALITY = 0.92;
 
-  function readImageFile(file, onDone, max = 1080, quality = 0.9) {
+  function readImageFile(file, onDone, max = 1080, quality = 0.9, onError) {
     if (!file) return;
     if (!/^image\//.test(file.type || '')) {
       showToast('이미지 파일만 올릴 수 있어요', 'warning');
+      if (typeof onError === 'function') onError('not_image');
       return;
     }
     const reader = new FileReader();
@@ -971,10 +981,16 @@ document.addEventListener('DOMContentLoaded', () => {
         canvas.getContext('2d').drawImage(img, 0, 0, w, h);
         onDone(canvas.toDataURL('image/jpeg', quality));
       };
-      img.onerror = () => showToast('사진을 읽지 못했어요', 'warning');
+      img.onerror = () => {
+        showToast('사진을 읽지 못했어요', 'warning');
+        if (typeof onError === 'function') onError('decode');
+      };
       img.src = reader.result;
     };
-    reader.onerror = () => showToast('사진을 읽지 못했어요', 'warning');
+    reader.onerror = () => {
+      showToast('사진을 읽지 못했어요', 'warning');
+      if (typeof onError === 'function') onError('read');
+    };
     reader.readAsDataURL(file);
   }
 
@@ -7070,6 +7086,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     ui.openGroupChatId = groupId;
     ui.openEventChatId = null;
+    clearChatAttachment();
     const infoBtn = $('#btn-group-chat-info');
     if (infoBtn) infoBtn.textContent = '모임 정보';
     if (el.groupChatInput) el.groupChatInput.placeholder = '모임원에게 한마디';
@@ -7103,6 +7120,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const preview = store.getEventChatPreview(eventId);
     ui.openEventChatId = eventId;
     ui.openGroupChatId = null;
+    clearChatAttachment();
     const infoBtn = $('#btn-group-chat-info');
     if (infoBtn) infoBtn.textContent = '일정 정보';
     el.groupChatAvatar.innerHTML = ic(kind.icon || 'clock');
@@ -7163,7 +7181,7 @@ document.addEventListener('DOMContentLoaded', () => {
             : escapeHtml(msg.authorAvatarText || msg.authorName.charAt(0))}</span>`}
           <div class="chat-bubble-wrap">
             ${mine ? '' : `<span class="chat-sender">${escapeHtml(msg.authorName)}</span>`}
-            <div class="chat-bubble">${escapeHtml(msg.text)}</div>
+            ${chatBubbleHTML(msg)}
           </div>
           ${msg.failed ? `<button class="chat-resend" type="button" ${eventId ? `data-resend-event="${escapeHtml(eventId)}"` : `data-resend-group="${escapeHtml(grp.id)}"`}
                   data-resend-message="${escapeHtml(msg.id)}"
@@ -7187,22 +7205,26 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!eventId && !ui.openGroupChatId) return;
     const groupId = eventId ? null : ui.openGroupChatId;
     const text = el.groupChatInput.value;
+    /* v40.3 — 사진·파일 첨부(올라갈 때까지 기다렸다가 같이 보낸다). */
+    const ready = await readyChatAttachment();
+    if (!ready.ok) return;
     const created = eventId
-      ? store.createPendingEventChatMessage(eventId, text)
-      : store.createPendingGroupChatMessage(groupId, text);
+      ? store.createPendingEventChatMessage(eventId, text, { attachment: ready.attachment })
+      : store.createPendingGroupChatMessage(groupId, text, { attachment: ready.attachment });
     if (!created.ok) {
-      if (created.reason === 'empty') showToast('메시지를 입력해 주세요', 'warning');
+      if (created.reason === 'empty') showToast('메시지나 사진·파일을 보내 주세요', 'warning');
       else if (created.reason === 'permission') showToast('이 일정의 참석자만 쓸 수 있어요', 'warning');
       return;
     }
+    clearChatAttachment();
     el.groupChatInput.value = '';
     renderGroupChatMessages();
     if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(8);
 
     const message = created.message;
     const res = eventId
-      ? await store.apiCall('event.chat.send', { eventId, text: message.text, pendingId: message.id })
-      : await store.apiCall('group.chat.send', { groupId, text: message.text, pendingId: message.id });
+      ? await store.apiCall('event.chat.send', { eventId, text: message.text, pendingId: message.id, attachment: message.attachment || null })
+      : await store.apiCall('group.chat.send', { groupId, text: message.text, pendingId: message.id, attachment: message.attachment || null });
     if (!res.ok) {
       /* 실패 — 말풍선은 남기고 옆에 '재전송'(Sprint 33). 입력창은 비운 채로 둔다. */
       if (eventId) store.markPendingEventChatMessageFailed(eventId, message.id);
@@ -7212,10 +7234,10 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
     if (eventId) {
-      store.sendEventChatMessage(eventId, message.text, { pendingId: message.id });
+      store.sendEventChatMessage(eventId, message.text, { pendingId: message.id, attachment: message.attachment || null });
       if (res.meta && res.meta.queued) store.markQueuedEventChatMessage(eventId, message.id);
     } else {
-      store.sendGroupChatMessage(groupId, message.text, { pendingId: message.id });
+      store.sendGroupChatMessage(groupId, message.text, { pendingId: message.id, attachment: message.attachment || null });
       if (res.meta && res.meta.queued) store.markQueuedGroupChatMessage(groupId, message.id);
     }
     if (ui.openEventChatId === eventId && ui.openGroupChatId === groupId) renderGroupChatMessages();
@@ -7249,9 +7271,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!pending) return;
     store.retryPendingGroupChatMessage(groupId, messageId);
     if (ui.openGroupChatId === groupId) renderGroupChatMessages();
-    const res = await store.apiCall('group.chat.send', { groupId, text: pending.text, pendingId: messageId });
+    const res = await store.apiCall('group.chat.send', { groupId, text: pending.text, pendingId: messageId, attachment: pending.attachment || null });
     if (res.ok) {
-      store.sendGroupChatMessage(groupId, pending.text, { pendingId: messageId });
+      store.sendGroupChatMessage(groupId, pending.text, { pendingId: messageId, attachment: pending.attachment || null });
       if (res.meta && res.meta.queued) store.markQueuedGroupChatMessage(groupId, messageId);
       if (ui.openGroupChatId === groupId) renderGroupChatMessages();
       return;
@@ -7268,9 +7290,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!pending) return;
     store.retryPendingEventChatMessage(eventId, messageId);
     if (ui.openEventChatId === eventId) renderGroupChatMessages();
-    const res = await store.apiCall('event.chat.send', { eventId, text: pending.text, pendingId: messageId });
+    const res = await store.apiCall('event.chat.send', { eventId, text: pending.text, pendingId: messageId, attachment: pending.attachment || null });
     if (res.ok) {
-      store.sendEventChatMessage(eventId, pending.text, { pendingId: messageId });
+      store.sendEventChatMessage(eventId, pending.text, { pendingId: messageId, attachment: pending.attachment || null });
       if (res.meta && res.meta.queued) store.markQueuedEventChatMessage(eventId, messageId);
       if (ui.openEventChatId === eventId) renderGroupChatMessages();
       return;
@@ -7421,7 +7443,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <span class="member-detail-cell"><span class="member-detail-label">역할</span><span class="member-detail-value">${member.isMe && memberRole === 'member' ? '나' : store.roleLabel(memberRole)}</span></span>
           </div>
           ${albumThumbs ? `<div class="member-detail-album">
-            <span class="member-detail-label">모임 전용 앨범 <span class="ga-count">${store.getGroupMemberAlbum(grp.id, member.id).length}</span></span>
+            <span class="member-detail-label">모임 전용 프로필 앨범 <span class="ga-count">${store.getGroupMemberAlbum(grp.id, member.id).length}</span></span>
             <div class="ga-strip">${albumThumbs}</div>
           </div>` : ''}
           <div class="member-detail-actions">
@@ -10392,6 +10414,25 @@ document.addEventListener('DOMContentLoaded', () => {
     e.preventDefault();
     sendGroupChatMessage();
   });
+  /* v40.3 — 모임 단체방·일정 단톡방 첨부(사진·파일) */
+  el.groupChatAttachBtn && el.groupChatAttachBtn.addEventListener('click', () => {
+    if (el.groupChatFile) el.groupChatFile.click();
+  });
+  el.groupChatFile && el.groupChatFile.addEventListener('change', () => pickChatAttachment(el.groupChatFile));
+  el.groupChatAttachTray && el.groupChatAttachTray.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-chat-attach-cancel]')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    clearChatAttachment();
+  });
+  /* 말풍선 사진 — 누르면 전체 화면(v40.2 라이트박스). 첨부한 사진도 같은 자리로 간다. */
+  el.groupChatMessages && el.groupChatMessages.addEventListener('click', (e) => {
+    const photo = e.target.closest('[data-chat-photo]');
+    if (!photo) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openChatPhotoLightbox(photo.dataset.chatPhoto, photo.dataset.chatPhotoName);
+  });
   const groupChatBack = $('#btn-group-chat-back');
   groupChatBack && groupChatBack.addEventListener('click', closeGroupChat);
   const groupChatInfo = $('#btn-group-chat-info');
@@ -10479,7 +10520,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   document.addEventListener('keydown', (e) => {
     if (!isAlbumLightboxOpen()) return;
-    if (e.key === 'Escape') { e.preventDefault(); closeGroupAlbumLightbox(); }
+    /* 이 판이 열려 있으면 Esc·화살표는 **이 판만** 맡는다(뒤의 대화방·모달까지 닫히지 않게). */
+    if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeGroupAlbumLightbox(); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); stepGroupAlbum(-1); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); stepGroupAlbum(1); }
   });
@@ -14471,6 +14513,249 @@ document.addEventListener('DOMContentLoaded', () => {
     return `${ampm} ${hour12}:${m}`;
   }
 
+  /* ==========================================================================
+   * v40.3 (40일차 · Sprint 40) — 채팅방 사진·파일 첨부
+   * --------------------------------------------------------------------------
+   *  세 입구(모임 단체방 · 일정 단톡방 · 1:1 대화)가 **같은 부품**을 쓴다.
+   *
+   *   ① 입력줄 왼쪽 44px ‘+’ 버튼 → 사진·파일 고르기(accept 로 둘 다)
+   *   ② 고른 파일은 그 순간 — 사진은 1440px 로 줄여 `post-images/<내 uuid>/chat-…` 로,
+   *      파일은 그대로 같은 자리로 올린다(v40.2 의 고아 정리 규칙과 그대로 맞물린다).
+   *   ③ 입력줄 위 미리보기 줄 — 썸네일(사진)·파일명·크기·‘올리는 중…’·취소(44px)
+   *   ④ 말풍선 — 사진은 누르면 풀스크린(라이트박스), 파일은 이름·크기·여는 링크 카드
+   *
+   *  서버 세션이 없는 시연 모드(#demo·번들 file://)에서는 data URL 그대로 말풍선에 싣는다
+   *  — 화면은 똑같이 보이고, 서버에 올릴 때(uploadInline) 사진은 그때 올라간다.
+   *  세션이 있는데 **파일**이 안 올라가면 보내지 않고 그 자리에서 다시 시도하게 한다
+   *  (큰 data URL 이 서버 줄에 그대로 들어가지 않게).
+   * ====================================================================== */
+  const CHAT_PHOTO_OUT = 1440;          // 채팅 사진 — 크게 봐도 충분한 선명도
+
+  function chatHasCloudSession() {
+    const me = (store.state && store.state.currentUser) || {};
+    return !!(store.isSignedIn && store.isSignedIn()
+      && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(me.id || '')));
+  }
+
+  /** 지금 열린 대화의 첨부 자리 이름 — 방을 바꾸면 미리보기도 따라 바뀐다. */
+  function chatAttachKey() {
+    if (ui.openRoomId) return `dm:${ui.openRoomId}`;
+    if (ui.openEventChatId) return `event:${ui.openEventChatId}`;
+    if (ui.openGroupChatId) return `group:${ui.openGroupChatId}`;
+    return null;
+  }
+
+  function chatAttachInput() {
+    return ui.openRoomId ? el.chatFile : el.groupChatFile;
+  }
+
+  function chatAttachTray() {
+    return ui.openRoomId ? el.chatAttachTray : el.groupChatAttachTray;
+  }
+
+  /** 입력줄 위 미리보기 — 고른 것 하나만 보인다(대화방마다 따로). */
+  function renderChatAttachTray() {
+    [el.chatAttachTray, el.groupChatAttachTray].forEach((n) => {
+      if (!n) return;
+      n.hidden = true;
+      n.innerHTML = '';
+    });
+    const a = ui.attach;
+    const key = chatAttachKey();
+    const node = chatAttachTray();
+    if (!node || !a || !a.item || a.key !== key) return;
+    const item = a.item;
+    const isPhoto = item.kind === 'photo';
+    const thumb = isPhoto && (item.url || item.dataUrl)
+      ? `<img class="chat-attach-img" src="${escapeHtml(item.url || item.dataUrl)}" alt="" decoding="async">`
+      : `<span class="chat-attach-file-ic" aria-hidden="true">${ic(isPhoto ? 'image' : 'file')}</span>`;
+    const note = item.uploading ? '올리는 중…'
+      : item.error ? item.error
+        : (isPhoto ? '사진 준비됐어요' : '보낼 준비됐어요');
+    node.innerHTML = `
+      <div class="chat-attach-item${item.uploading ? ' is-uploading' : ''}${item.error ? ' is-error' : ''}">
+        <span class="chat-attach-thumb">${thumb}</span>
+        <span class="chat-attach-meta">
+          <span class="chat-attach-name">${escapeHtml(isPhoto ? '사진' : item.name)}</span>
+          <span class="chat-attach-note">${escapeHtml(note)}</span>
+        </span>
+        <button class="chat-attach-remove" type="button" data-chat-attach-cancel="1" aria-label="첨부 취소">
+          <span aria-hidden="true">${ic('close')}</span>
+        </button>
+      </div>`;
+    node.hidden = false;
+    hydrateIcons(node);
+  }
+
+  function clearChatAttachment() {
+    ui.attach = null;
+    renderChatAttachTray();
+  }
+
+  /** 고른 사진·파일을 그 자리에서 올린다(사진은 이미 줄여 둔 data URL). */
+  function startChatAttachmentUpload(key) {
+    const a = ui.attach;
+    if (!a || !a.item || a.key !== key) return Promise.resolve(null);
+    const item = a.item;
+    if (item.url) return Promise.resolve(item);
+    const cloud = window.OOGCloud;
+    const hasSession = chatHasCloudSession();
+    const settle = (url, path, error) => {
+      item.uploading = false;
+      if (url) { item.url = url; item.path = path || null; item.error = null; }
+      else item.error = error || '올리지 못했어요';
+      if (ui.attach === a) renderChatAttachTray();
+      return item;
+    };
+    if (!hasSession || !cloud) {
+      /* 시연 모드 — data URL 그대로(화면은 같다). */
+      return Promise.resolve(settle(item.dataUrl, null, null));
+    }
+    item.uploading = true;
+    item.error = null;
+    renderChatAttachTray();
+    const job = (item.kind === 'photo'
+      ? cloud.uploadPhoto(item.dataUrl, 'post-images', 'chat')
+      : cloud.uploadFile(item.dataUrl, 'post-images', 'chat', item.name))
+      .catch(() => ({ ok: false, reason: 'network' }))
+      .then((r) => {
+        if (r && r.ok) return settle(r.url, r.path, null);
+        /* 사진은 data URL 로 계속 보여 주고 보낼 수 있다(uploadInline 이 다음 저장에서 다시 올린다). */
+        if (item.kind === 'photo') return settle(item.dataUrl, null, null);
+        return settle(null, null, '파일을 올리지 못했어요');
+      });
+    a.promise = job;
+    return job;
+  }
+
+  /** 고른 파일을 첨부 자리에 담는다 — 사진은 줄이고, 파일은 읽는다. */
+  function pickChatAttachment(input) {
+    const file = input && input.files && input.files[0];
+    const key = chatAttachKey();
+    if (!file || !key) { if (input) input.value = ''; return; }
+    const rule = store.getChatAttachmentRule();
+    const isImage = /^image\//.test(file.type || '');
+    const limit = isImage ? rule.photoMax : rule.fileMax;
+    if (Number(file.size) > limit) {
+      showToast(isImage
+        ? `사진은 ${store.chatFileSizeLabel(rule.photoMax)} 까지 보낼 수 있어요`
+        : `파일은 ${rule.fileMaxLabel} 까지 보낼 수 있어요`, 'warning');
+      input.value = '';
+      return;
+    }
+    const item = {
+      kind: isImage ? 'photo' : 'file',
+      name: String(file.name || (isImage ? '사진' : '파일')).slice(0, 80),
+      size: Number(file.size) || 0,
+      mime: String(file.type || ''),
+      dataUrl: null,
+      url: null,
+      path: null,
+      uploading: false,
+      error: null
+    };
+    ui.attach = { key, item, promise: null };
+    renderChatAttachTray();
+    input.value = '';                 /* 같은 파일을 다시 골라도 change 가 걸리게 */
+    if (isImage) {
+      readImageFile(file, (dataUrl) => {
+        if (!ui.attach || ui.attach.item !== item) return;
+        item.dataUrl = dataUrl;
+        renderChatAttachTray();
+        startChatAttachmentUpload(key);
+      }, CHAT_PHOTO_OUT, 0.82, () => {
+        if (!ui.attach || ui.attach.item !== item) return;
+        item.error = '사진을 읽지 못했어요';
+        renderChatAttachTray();
+      });
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (!ui.attach || ui.attach.item !== item) return;
+      item.dataUrl = String(reader.result || '');
+      renderChatAttachTray();
+      startChatAttachmentUpload(key);
+    };
+    reader.onerror = () => {
+      if (!ui.attach || ui.attach.item !== item) return;
+      item.error = '파일을 읽지 못했어요';
+      renderChatAttachTray();
+    };
+    reader.readAsDataURL(file);
+  }
+
+  /** 보내기 직전 — 올리는 중이면 끝까지 기다리고, 준비된 첨부를 돌려준다. */
+  async function readyChatAttachment() {
+    const a = ui.attach;
+    const key = chatAttachKey();
+    if (!a || !a.item || a.key !== key) return { ok: true, attachment: null };
+    if (a.promise) { try { await a.promise; } catch (e) { /* 아래에서 한 번 더 본다 */ } }
+    if (!a.item.url && !a.item.error) {
+      const item = await startChatAttachmentUpload(key);
+      if (!item) return { ok: true, attachment: null };
+    }
+    const item = a.item;
+    if (!item.url) {
+      showToast(item.error || '첨부를 올리지 못했어요', 'error');
+      return { ok: false };
+    }
+    return {
+      ok: true,
+      attachment: store.normalizeChatAttachment({
+        kind: item.kind, url: item.url, path: item.path, name: item.name, size: item.size, mime: item.mime
+      })
+    };
+  }
+
+  /** 말풍선 안의 첨부 — 사진은 누르면 크게, 파일은 이름·크기·여는 링크 카드. */
+  function chatAttachmentHTML(att) {
+    const a = store.normalizeChatAttachment(att);
+    if (!a) return '';
+    if (a.kind === 'photo') {
+      return `<button class="chat-photo" type="button" data-chat-photo="${escapeHtml(a.url)}"
+                data-chat-photo-name="${escapeHtml(a.name || '사진')}" aria-label="사진 크게 보기">
+          <img class="chat-photo-img" src="${escapeHtml(a.url)}" alt="보낸 사진" loading="lazy" decoding="async">
+        </button>`;
+    }
+    return `<a class="chat-file" href="${escapeHtml(a.url)}" download="${escapeHtml(a.name)}"
+               target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(a.name)} 열기">
+        <span class="chat-file-ic" aria-hidden="true">${ic('file')}</span>
+        <span class="chat-file-text">
+          <span class="chat-file-name">${escapeHtml(a.name)}</span>
+          <span class="chat-file-size">${escapeHtml(store.chatFileSizeLabel(a.size))}</span>
+        </span>
+        <span class="chat-file-dl" aria-hidden="true">${ic('download')}</span>
+      </a>`;
+  }
+
+  /** 말풍선 — 글자·사진·파일을 한 모양으로 그린다(빈 말풍선은 만들지 않는다). */
+  function chatBubbleHTML(msg) {
+    const att = store.normalizeChatAttachment(msg.attachment);
+    const text = msg.text ? escapeHtml(msg.text) : '';
+    if (!att) return `<div class="chat-bubble">${text}</div>`;
+    if (att.kind === 'photo') {
+      return `<div class="chat-bubble is-photo">${chatAttachmentHTML(att)}${text ? `<span class="chat-bubble-text">${text}</span>` : ''}</div>`;
+    }
+    return `<div class="chat-bubble is-file">${chatAttachmentHTML(att)}${text ? `<span class="chat-bubble-text">${text}</span>` : ''}</div>`;
+  }
+
+  /** 채팅 말풍선의 사진을 전체 화면으로 — v40.2 라이트박스를 그대로 쓴다(한 장). */
+  function openChatPhotoLightbox(url, name) {
+    if (!el.gaLightbox || !url) return;
+    albumLb.photos = [{ url }];
+    albumLb.groupId = null;
+    albumLb.title = '사진';
+    albumLb.index = 0;
+    albumLb.returnFocus = document.activeElement;
+    /* 대화방(z 190) 위로 — 사진을 누른 자리에서 전체 화면으로 덮는다. */
+    el.gaLightbox.classList.add('over-chat');
+    el.gaLightbox.hidden = false;
+    document.body.classList.add('ga-lb-open');
+    paintGroupAlbumLightbox();
+    if (el.gaLbClose) el.gaLbClose.focus();
+  }
+
   function renderChatMessages() {
     if (!el.chatMessages) return;
     const room = ui.openRoomId ? store.getChatRoom(ui.openRoomId) : null;
@@ -14492,7 +14777,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return `${divider}
         <div class="chat-msg ${mine ? 'mine' : 'them'} ${msg.failed ? 'is-failed' : ''}">
           ${avatar}
-          <div class="chat-bubble">${escapeHtml(msg.text)}</div>
+          ${chatBubbleHTML(msg)}
           ${msg.failed ? `<button class="chat-resend" type="button" data-resend-dm="${escapeHtml(msg.id)}"
                   aria-label="이 말을 다시 보내기"><span aria-hidden="true">${ic('repeat')}</span>재전송</button>` : ''}
           <span class="chat-msg-foot">
@@ -14525,6 +14810,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!room || !el.chatRoomModal) return;
     ui.openRoomId = room.id;
     ui.highlightRoomId = room.id;
+    clearChatAttachment();
     store.markChatRoomRead(room.id);
 
     el.chatRoomAvatar.textContent = room.partnerAvatarText || room.partnerName.charAt(0);
@@ -14590,11 +14876,15 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!el.chatInput || !ui.openRoomId) return;
     const roomId = ui.openRoomId;
     const text = el.chatInput.value;
-    const created = store.createPendingChatMessage(roomId, text);
+    /* v40.3 — 첨부가 있으면 올라갈 때까지 기다렸다가 같이 보낸다. */
+    const ready = await readyChatAttachment();
+    if (!ready.ok) return;
+    const created = store.createPendingChatMessage(roomId, text, { attachment: ready.attachment });
     if (!created.ok) {
-      if (created.reason === 'empty') showToast('메시지를 입력해 주세요', 'warning');
+      if (created.reason === 'empty') showToast('메시지나 사진·파일을 보내 주세요', 'warning');
       return;
     }
+    clearChatAttachment();
     el.chatInput.value = '';
     renderChatMessages();
     renderChatRooms();
@@ -14602,9 +14892,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (navibrateAvailable()) navigator.vibrate(8);
 
     const message = created.message;
-    const res = await store.apiCall('dm.send', { roomId, text: message.text, pendingId: message.id });
+    const res = await store.apiCall('dm.send', {
+      roomId, text: message.text, pendingId: message.id, attachment: message.attachment || null
+    });
     if (res.ok) {
-      store.sendChatMessage(roomId, message.text, { pendingId: message.id });
+      store.sendChatMessage(roomId, message.text, { pendingId: message.id, attachment: message.attachment || null });
       if (res.meta && res.meta.queued) store.markQueuedChatMessage(roomId, message.id);
       if (ui.openRoomId === roomId) renderChatMessages();
       renderChatRooms();
@@ -14626,9 +14918,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!pending) return;
     store.retryPendingChatMessage(roomId, messageId);
     if (ui.openRoomId === roomId) renderChatMessages();
-    const res = await store.apiCall('dm.send', { roomId, text: pending.text, pendingId: messageId });
+    const res = await store.apiCall('dm.send', {
+      roomId, text: pending.text, pendingId: messageId, attachment: pending.attachment || null
+    });
     if (res.ok) {
-      store.sendChatMessage(roomId, pending.text, { pendingId: messageId });
+      store.sendChatMessage(roomId, pending.text, { pendingId: messageId, attachment: pending.attachment || null });
       if (res.meta && res.meta.queued) store.markQueuedChatMessage(roomId, messageId);
       if (ui.openRoomId === roomId) renderChatMessages();
       renderChatRooms();
@@ -14654,6 +14948,13 @@ document.addEventListener('DOMContentLoaded', () => {
       e.preventDefault();
       e.stopPropagation();
       openSecretAlbum(secretView.dataset.secretView);
+      return;
+    }
+    const chatPhoto = e.target.closest('[data-chat-photo]');
+    if (chatPhoto) {
+      e.preventDefault();
+      e.stopPropagation();
+      openChatPhotoLightbox(chatPhoto.dataset.chatPhoto, chatPhoto.dataset.chatPhotoName);
       return;
     }
     const btn = e.target.closest('[data-resend-dm]');
@@ -14693,6 +14994,18 @@ document.addEventListener('DOMContentLoaded', () => {
   el.chatForm && el.chatForm.addEventListener('submit', (e) => {
     e.preventDefault();
     sendChatMessage();
+  });
+
+  /* v40.3 — 1:1 대화 첨부(사진·파일) */
+  el.chatAttachBtn && el.chatAttachBtn.addEventListener('click', () => {
+    if (el.chatFile) el.chatFile.click();
+  });
+  el.chatFile && el.chatFile.addEventListener('change', () => pickChatAttachment(el.chatFile));
+  el.chatAttachTray && el.chatAttachTray.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-chat-attach-cancel]')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    clearChatAttachment();
   });
 
   el.chatInput && el.chatInput.addEventListener('keydown', (e) => {
@@ -19485,7 +19798,7 @@ document.addEventListener('DOMContentLoaded', () => {
       el.gaLbImg.src = cur.url;
       el.gaLbImg.alt = `${albumLb.title} 사진 ${albumLb.index + 1} / ${total}`;
     }
-    if (el.gaLbTitle) el.gaLbTitle.textContent = albumLb.title || '모임 전용 앨범';
+    if (el.gaLbTitle) el.gaLbTitle.textContent = albumLb.title || '모임 전용 프로필 앨범';
     if (el.gaLbCount) el.gaLbCount.textContent = `${albumLb.index + 1} / ${total}`;
     if (el.gaLbDots) {
       /* 점은 **표시**다 — 넘기는 일은 좌우 버튼(44px)·손가락 스와이프가 맡는다.
@@ -19507,7 +19820,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const grp = store.getGroup(groupId);
     albumLb.photos = photos.slice();
     albumLb.groupId = groupId;
-    albumLb.title = `${name || (memberId ? '멤버' : '내')} 모임 전용 앨범`
+    albumLb.title = `${name || (memberId ? '멤버' : '내')} 모임 전용 프로필 앨범`
       + (grp ? ` · ${grp.name}` : '');
     const at = Number(index);
     albumLb.index = Number.isInteger(at) && at >= 0 && at < photos.length ? at : 0;
@@ -19521,6 +19834,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function closeGroupAlbumLightbox() {
     if (!el.gaLightbox || el.gaLightbox.hidden) return;
     el.gaLightbox.hidden = true;
+    el.gaLightbox.classList.remove('over-chat');
     document.body.classList.remove('ga-lb-open');
     albumLb.photos = [];
     albumLb.index = 0;
@@ -22697,6 +23011,31 @@ document.addEventListener('DOMContentLoaded', () => {
     setHomeView: (v) => { ui.homeView = v; renderHomeFeed(homeGroup()); },
     setHomeTag: (t) => { ui.homeTag = t || null; renderHomeFeed(homeGroup()); },
     openGroupChat, closeGroupChat, renderGroupChatMessages, sendGroupChatMessage,
+    /* v40.3 — 채팅 사진·파일 첨부(검사·미리보기에서 같은 함수를 본다) */
+    clearChatAttachment, renderChatAttachTray, openChatPhoto: openChatPhotoLightbox,
+    getChatAttachState: () => {
+      const item = ui.attach && ui.attach.item;
+      const node = chatAttachTray();
+      const note = node ? node.querySelector('.chat-attach-note') : null;
+      const name = node ? node.querySelector('.chat-attach-name') : null;
+      return {
+        key: chatAttachKey(),
+        hasItem: !!item,
+        kind: item ? item.kind : null,
+        name: item ? item.name : null,
+        size: item ? item.size : 0,
+        uploading: !!(item && item.uploading),
+        error: item ? item.error : null,
+        url: item ? (item.url || null) : null,
+        storedUrl: item ? (/^data:/.test(String(item.url || '')) ? null : item.url) : null,
+        dataUrl: item ? (/^data:/.test(String(item.dataUrl || '')) ? 'data' : null) : null,
+        path: item ? (item.path || null) : null,
+        trayHidden: node ? node.hidden : null,
+        trayName: name ? name.textContent : '',
+        trayNote: note ? note.textContent : '',
+        rule: store.getChatAttachmentRule()
+      };
+    },
     /* Sprint 15 — 공지 · 일정 상세 · 운영진 · 모임 내 1:1 · 돋보기 · 내 피드 */
     openNoticeSheet, renderNoticeSheet, openEventDetail, renderEventDetail,
     /* v36.1 (#23461) — 일정 단톡방 · 게스트 전용 화면 */

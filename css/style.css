@@ -29218,3 +29218,199 @@ body.ga-lb-open { overflow: hidden; }
   height: var(--tap);
   padding: 11px 4px 0;
 }
+
+/* ============================================================================
+ * v40.3 (40일차 · Sprint 40) — 채팅방 사진·파일 첨부
+ * ----------------------------------------------------------------------------
+ *  단체방 · 일정 단톡방 · 1:1 대화가 **같은 부품**을 쓴다.
+ *   ① 입력줄 왼쪽 ‘+’(44px) — 사진·파일 고르기
+ *   ② 입력줄 위 미리보기 줄 — 썸네일·이름·‘올리는 중…’·취소(44px)
+ *   ③ 말풍선 — 사진(누르면 전체 화면) / 파일 카드(이름·크기·여는 링크)
+ *   · 320px 에서도 넘치지 않게 사진·파일 이름은 말풍선 폭 안에서만 자란다(min-width:0).
+ *   · 색은 토큰만 — 라이트·다크 모두 같은 규칙으로 뒤집힌다.
+ * ========================================================================== */
+.chat-attach-btn {
+  width: var(--tap);
+  height: var(--tap);
+  min-width: var(--tap);
+  flex: 0 0 var(--tap);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--bg-subtle);
+  color: var(--text-sub);
+}
+.chat-attach-btn .oo-ic { width: 20px; height: 20px; }
+.chat-attach-btn:active { background: var(--fill-subtle); }
+
+.chat-attach-tray {
+  flex: 0 0 auto;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-base);
+}
+.chat-attach-item { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.chat-attach-thumb {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--fill-subtle);
+  color: var(--text-sub);
+}
+.chat-attach-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.chat-attach-file-ic { display: grid; place-items: center; }
+.chat-attach-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.chat-attach-name {
+  font-size: var(--fs-sub);
+  font-weight: var(--fw-label);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-attach-note { font-size: var(--fs-caption); font-weight: var(--fw-meta); color: var(--text-muted); }
+.chat-attach-item.is-error .chat-attach-note { color: #B42318; }
+:root[data-theme="dark"] .chat-attach-item.is-error .chat-attach-note { color: #FCA5A5; }
+.chat-attach-remove {
+  width: var(--tap);
+  height: var(--tap);
+  flex: 0 0 var(--tap);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+}
+.chat-attach-remove:active { background: var(--fill-subtle); }
+
+/* 말풍선 — 사진 액자 */
+.chat-bubble.is-photo { padding: 3px; background: var(--fill-subtle); color: var(--text); }
+.chat-msg.mine .chat-bubble.is-photo { background: var(--fill-subtle); color: var(--text); }
+.chat-photo {
+  display: block;
+  width: 100%;
+  max-width: 220px;
+  padding: 0;
+  border: 0;
+  border-radius: 15px;
+  overflow: hidden;
+  background: transparent;
+}
+.chat-photo-img {
+  display: block;
+  width: 100%;
+  max-width: 220px;
+  max-height: 280px;
+  object-fit: cover;
+  border-radius: 15px;
+}
+.chat-bubble-text { display: block; }
+.chat-bubble.is-photo .chat-bubble-text,
+.chat-bubble.is-file .chat-bubble-text { margin-top: 6px; padding: 0 6px 3px; }
+
+/* 말풍선 — 파일 카드 */
+.chat-bubble.is-file { padding: 6px; background: var(--fill-subtle); color: var(--text); }
+.chat-msg.mine .chat-bubble.is-file { background: var(--fill-subtle); color: var(--text); }
+.chat-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  color: inherit;
+  text-decoration: none;
+}
+.chat-file-ic {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--fill-subtle);
+  color: var(--green-dark);
+}
+.chat-file-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.chat-file-name {
+  font-size: var(--fs-sub);
+  font-weight: var(--fw-label);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-file-size { font-size: var(--fs-caption); font-weight: var(--fw-meta); color: var(--text-muted); }
+.chat-file-dl { display: grid; place-items: center; width: 18px; flex: 0 0 18px; color: var(--text-muted); }
+
+/* 모임 안 내정보 — 앨범 블록의 한 줄 설명 */
+.profile-block-sub {
+  margin: -4px 0 8px;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-meta);
+  color: var(--text-muted);
+}
+
+/* v40.3 — 대화방 안에서 누른 사진은 대화방(z 190)보다 위에 덮인다. */
+.ga-lightbox.over-chat { z-index: 210; }
+
+/* ----------------------------------------------------------------------------
+ * v40.3 — 44px 상자가 이웃 조작을 덮지 않게 남은 자리 다듬기
+ * ----------------------------------------------------------------------------
+ * ① 홈 카테고리 글자 탭: 23px 폭에 ::after 로 좌우 11px 씩 펴면 이웃(간격 18)과
+ *    4px 씩 겹쳐 오른쪽 가장자리를 눌러도 옆 카테고리가 먹혔다.
+ *    → 보이는 슬롯 자체를 44px 로 두고(가운데 정렬) 간격을 12px 로 줄인다.
+ *      겹침 0 · 줄 높이는 44 그대로.
+ * ② 글 상세·댓글의 이름 버튼: ::after 가 좌우 8px 씩 펴져 왼쪽 아바타(44px)를 덮었다.
+ *    → 왼쪽은 글자 시작(0)에서, 오른쪽만 8px. 짧은 이름은 min-width 44 로 채운다.
+ * ③ 모임 헤더: 내 원형(34)과 설정(36)의 44px 상자가 3px 겹쳤다 → 머리 줄 간격 8 → 11px.
+ * -------------------------------------------------------------------------- */
+.home-rec-cats { gap: 12px; }
+.home-rec-cat {
+  min-width: var(--tap);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+button.post-detail-author::after,
+button.post-comment-name::after,
+button.ig-author::after,
+button.ig-caption-author::after,
+button.ig-comment-name::after,
+button.feed-comment-author::after,
+button.feed-author-name::after,
+button.caption-author::after,
+button.post-author::after {
+  left: 0;
+  right: -8px;
+}
+
+.group-header { gap: 11px; }
+
+/* v40.3 — 글 상세·댓글 아바타도 34·24px 상자에 overflow:hidden 이 걸려 ::after 44px 가
+   잘렸다(가장자리를 눌러도 부모 div 가 받았다). 사진 모서리만 둥글게 하고 넘침을 연다
+   (v40.2 가 피드 아바타에 쓴 방식 그대로). */
+button.post-detail-avatar,
+button.post-comment-avatar { overflow: visible; }
+button.post-detail-avatar > img,
+button.post-comment-avatar > img { border-radius: 999px; }
+
+/* v40.3 — 홈 카테고리 탭은 이제 슬롯 자체가 44px — 좌우로 더 펴지 않는다(이웃과 겹침 0). */
+.home-rec-cat::after { left: 0; right: 0; }
+
+/* v40.3 — 글 상세 머리의 이름 버튼: 위쪽 '아지트 글' 줄을 덮지 않게 아래로만 44px. */
+button.post-detail-author::after { top: 0; transform: none; height: var(--tap); }
+
+/* v40.3 — 모임 공간 정보 줄의 버튼(78×36)도 손가락 하한 44px — 보이는 면은 그대로. */
+.ginfo-btn { min-height: var(--tap); }

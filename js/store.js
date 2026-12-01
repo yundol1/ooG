@@ -167,6 +167,57 @@ const GROUP_STAFF_MAX = 3;
 /* v40.1 (38일차) — 모임 전용 프로필 사진은 최대 4장(바깥 공개 앨범과 같은 수). 첫 장이 대표. */
 const GROUP_PROFILE_PHOTO_MAX = 4;
 
+/* ==========================================================================
+ * v40.3 (40일차 · Sprint 40) — 채팅방 사진·파일 첨부
+ * --------------------------------------------------------------------------
+ *  단체방 · 일정 단톡방 · 1:1 대화가 같은 모양의 **attachment** 한 개를 메시지에 싣는다.
+ *
+ *    attachment = { kind:'photo'|'file', url, path, name, size, mime }
+ *      · url  — 올린 사진·파일의 공개 주소(Storage `post-images` 의 `<내 uuid>/chat-…`).
+ *               아직 서버 세션이 없는 시연 모드에서는 data URL 그대로다(화면은 똑같이 보인다).
+ *      · path — Storage 경로(있으면). v40.2 의 고아 정리(`collectBucketPaths`)가 이 주소를
+ *               상태에서 그대로 찾아 '살아 있는 참조'로 남긴다.
+ *      · name·size·mime — 파일 카드에 쓰는 이름·크기·종류.
+ *
+ *  규칙
+ *    · 사진은 고른 그 순간 줄여서(jpeg) 올린다 — 올리는 동안 말풍선은 '올리는 중'.
+ *    · 파일은 10MB 까지. 넘으면 보내지 않고 안내만 한다(올리다 실패한 큰 파일을 만들지 않는다).
+ *    · 글자 없이 사진·파일만 보낼 수 있다(대화에서는 그게 자연스럽다).
+ *    · 주소는 http(s)·data·blob 만 받는다(javascript: 같은 주소는 버린다 — 모임 프로필 사진과 같은 규칙).
+ * ======================================================================== */
+const CHAT_FILE_MAX_BYTES = 10 * 1024 * 1024;      // 파일 10MB
+const CHAT_PHOTO_MAX_BYTES = 10 * 1024 * 1024;     // 사진 원본 10MB(줄여서 올린다)
+
+/** 메시지에 실을 첨부 한 개를 다듬는다 — 모양이 아니면 null. */
+function normalizeChatAttachment(att) {
+  if (!att || typeof att !== 'object') return null;
+  const kind = att.kind === 'file' ? 'file' : (att.kind === 'photo' ? 'photo' : null);
+  if (!kind) return null;
+  const url = String(att.url || '');
+  if (!/^(https?:\/\/|data:(?:image|application|text|audio|video)\/|blob:)/.test(url)) return null;
+  const name = String(att.name || '').slice(0, 80);
+  const mime = String(att.mime || '').slice(0, 80);
+  const size = Number(att.size) > 0 ? Math.round(Number(att.size)) : 0;
+  const path = att.path ? String(att.path).slice(0, 300) : null;
+  if (kind === 'file' && !name) return null;
+  return { kind, url, path, name, size, mime };
+}
+
+/** 목록·미리보기에 쓰는 한 줄 — 글자 대신 '사진' · '파일 · 이름'. */
+function chatAttachmentLabel(att) {
+  const a = normalizeChatAttachment(att);
+  if (!a) return '';
+  return a.kind === 'photo' ? '사진' : `파일 · ${a.name}`;
+}
+
+/** 파일 크기 표기 — 980B · 12.4KB · 3.1MB. */
+function chatFileSizeLabel(bytes) {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return `${n}B`;
+  if (n < 1024 * 1024) return `${Math.round(n / 102.4) / 10}KB`;
+  return `${Math.round(n / (1024 * 1024) * 10) / 10}MB`;
+}
+
 /* v36.0 — 모임 역할별 권한표. can(groupId, action) 이 이 표 하나만 본다.
    owner(모임장) ⊃ staff(운영진) ⊃ member(멤버) 순으로 넓어지고, guest 는 아무것도 못 한다. */
 const GROUP_ACTION_ROLES = {
@@ -8896,13 +8947,37 @@ class Store {
     return room && Array.isArray(room.messages) ? room.messages : [];
   }
 
+  /* v40.3 — 화면·테스트가 같은 규칙·같은 표기를 쓰게 한 곳에서 돌려준다. */
+  getChatAttachmentRule() {
+    return {
+      fileMax: CHAT_FILE_MAX_BYTES,
+      photoMax: CHAT_PHOTO_MAX_BYTES,
+      fileMaxLabel: chatFileSizeLabel(CHAT_FILE_MAX_BYTES),
+      kinds: ['photo', 'file']
+    };
+  }
+
+  normalizeChatAttachment(att) {
+    return normalizeChatAttachment(att);
+  }
+
+  chatAttachmentLabel(att) {
+    return chatAttachmentLabel(att);
+  }
+
+  chatFileSizeLabel(bytes) {
+    return chatFileSizeLabel(bytes);
+  }
+
   /** 메시지 전송 — 빈 문자열은 무시. 대화방 목록의 마지막 메시지도 함께 갱신한다.
    *  Sprint 32 — `options.pendingId` 를 주면 **이미 화면에 띄운 '전송 중' 말풍선**을 확정한다
    *  (경계 `dm.send` 를 지나온 뒤). 같은 id 라 화면이 다시 그려져도 자리가 그대로다. */
   sendChatMessage(roomId, text, options = {}) {
     const room = this.getChatRoom(roomId);
     const body = String(text || '').trim();
-    if (!room || !body) return null;
+    /* v40.3 — 글자 없이 사진·파일만 보내도 된다. */
+    const attachment = normalizeChatAttachment(options && options.attachment);
+    if (!room || (!body && !attachment)) return null;
     if (!Array.isArray(room.messages)) room.messages = [];
     const pendingId = options && options.pendingId;
     if (pendingId) {
@@ -8912,7 +8987,8 @@ class Store {
         pending.queued = false;
         pending.at = new Date().toISOString();
         pending.text = body.slice(0, 500);
-        room.lastMessage = pending.text;
+        if (attachment) pending.attachment = attachment;
+        room.lastMessage = pending.text || chatAttachmentLabel(attachment);
         room.lastTime = '방금';
         room.unreadCount = 0;
         room.isNewMatch = false;
@@ -8926,8 +9002,9 @@ class Store {
       text: body.slice(0, 500),
       at: new Date().toISOString()
     };
+    if (attachment) message.attachment = attachment;
     room.messages.push(message);
-    room.lastMessage = message.text;
+    room.lastMessage = message.text || chatAttachmentLabel(attachment);
     room.lastTime = '방금';
     room.unreadCount = 0;
     room.isNewMatch = false;
@@ -8936,11 +9013,12 @@ class Store {
   }
 
   /** Sprint 32 — 경계를 지나기 전에 화면에 먼저 띄우는 '전송 중' 말풍선(낙관적 업데이트). */
-  createPendingChatMessage(roomId, text) {
+  createPendingChatMessage(roomId, text, options = {}) {
     const room = this.getChatRoom(roomId);
     const body = String(text || '').trim().slice(0, 500);
+    const attachment = normalizeChatAttachment(options && options.attachment);
     if (!room) return { ok: false, reason: 'not_found' };
-    if (!body) return { ok: false, reason: 'empty' };
+    if (!body && !attachment) return { ok: false, reason: 'empty' };
     if (!Array.isArray(room.messages)) room.messages = [];
     const message = {
       id: `pm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
@@ -8949,6 +9027,7 @@ class Store {
       at: new Date().toISOString(),
       pending: true
     };
+    if (attachment) message.attachment = attachment;
     room.messages.push(message);
     room.unreadCount = 0;
     room.isNewMatch = false;
@@ -8964,7 +9043,7 @@ class Store {
     if (idx < 0) return { ok: false, reason: 'not_found' };
     const [removed] = room.messages.splice(idx, 1);
     const last = room.messages[room.messages.length - 1] || null;
-    room.lastMessage = last ? last.text : '';
+    room.lastMessage = last ? (last.text || chatAttachmentLabel(last.attachment)) : '';
     room.lastTime = last ? '방금' : '';
     this.saveState();
     return { ok: true, removed };
@@ -12481,7 +12560,7 @@ class Store {
     return {
       groupId,
       count: messages.length,
-      lastMessage: last ? last.text : '',
+      lastMessage: last ? (last.text || chatAttachmentLabel(last.attachment)) : '',
       lastAt: last ? last.at : null,
       lastAuthor: last ? (last.from === 'me' ? '나' : last.authorName) : '',
       speakers: speakers.size
@@ -12493,7 +12572,9 @@ class Store {
   sendGroupChatMessage(groupId, text, options = {}) {
     if (!this.isGroupJoined(groupId)) return { ok: false, reason: 'not_member' };
     const body = String(text == null ? '' : text).trim().slice(0, 1000);
-    if (!body) return { ok: false, reason: 'empty' };
+    /* v40.3 — 사진·파일만 보내도 된다. */
+    const attachment = normalizeChatAttachment(options && options.attachment);
+    if (!body && !attachment) return { ok: false, reason: 'empty' };
     const chat = this.ensureGroupChat(groupId);
     const me = this.currentUser;
     const pendingId = options && options.pendingId;
@@ -12504,6 +12585,7 @@ class Store {
         pending.queued = false;
         pending.at = new Date().toISOString();
         pending.text = body;
+        if (attachment) pending.attachment = attachment;
         this.saveState();
         return { ok: true, message: pending, confirmed: true };
       }
@@ -12519,16 +12601,18 @@ class Store {
       text: body,
       at: new Date().toISOString()
     };
+    if (attachment) message.attachment = attachment;
     chat.messages.push(message);
     this.saveState();
     return { ok: true, message };
   }
 
   /** Sprint 32 — 단체 채팅 '전송 중' 말풍선(낙관적 업데이트). */
-  createPendingGroupChatMessage(groupId, text) {
+  createPendingGroupChatMessage(groupId, text, options = {}) {
     if (!this.isGroupJoined(groupId)) return { ok: false, reason: 'not_member' };
     const body = String(text == null ? '' : text).trim().slice(0, 1000);
-    if (!body) return { ok: false, reason: 'empty' };
+    const attachment = normalizeChatAttachment(options && options.attachment);
+    if (!body && !attachment) return { ok: false, reason: 'empty' };
     const chat = this.ensureGroupChat(groupId);
     const me = this.currentUser;
     const message = {
@@ -12543,6 +12627,7 @@ class Store {
       at: new Date().toISOString(),
       pending: true
     };
+    if (attachment) message.attachment = attachment;
     chat.messages.push(message);
     this.saveState();
     return { ok: true, message };
@@ -12722,7 +12807,7 @@ class Store {
       eventId,
       count: messages.length,
       people: people.length,
-      lastMessage: last ? last.text : '',
+      lastMessage: last ? (last.text || chatAttachmentLabel(last.attachment)) : '',
       lastAt: last ? last.at : null,
       lastAuthor: last ? (last.from === 'me' ? '나' : last.authorName) : ''
     };
@@ -12763,7 +12848,9 @@ class Store {
   sendEventChatMessage(eventId, text, options = {}) {
     if (!this.canUseEventChat(eventId)) return { ok: false, reason: 'permission' };
     const body = String(text == null ? '' : text).trim().slice(0, 1000);
-    if (!body) return { ok: false, reason: 'empty' };
+    /* v40.3 — 사진·파일만 보내도 된다. */
+    const attachment = normalizeChatAttachment(options && options.attachment);
+    if (!body && !attachment) return { ok: false, reason: 'empty' };
     const chat = this.ensureEventChat(eventId);
     if (!chat) return { ok: false, reason: 'not_found' };
     const me = this.currentUser;
@@ -12775,6 +12862,7 @@ class Store {
         pending.queued = false;
         pending.at = new Date().toISOString();
         pending.text = body;
+        if (attachment) pending.attachment = attachment;
         this.saveState();
         return { ok: true, message: pending, confirmed: true };
       }
@@ -12792,16 +12880,18 @@ class Store {
       text: body,
       at: new Date().toISOString()
     };
+    if (attachment) message.attachment = attachment;
     chat.messages.push(message);
     this.saveState();
     return { ok: true, message };
   }
 
   /** '전송 중' 말풍선(낙관적 업데이트). */
-  createPendingEventChatMessage(eventId, text) {
+  createPendingEventChatMessage(eventId, text, options = {}) {
     if (!this.canUseEventChat(eventId)) return { ok: false, reason: 'permission' };
     const body = String(text == null ? '' : text).trim().slice(0, 1000);
-    if (!body) return { ok: false, reason: 'empty' };
+    const attachment = normalizeChatAttachment(options && options.attachment);
+    if (!body && !attachment) return { ok: false, reason: 'empty' };
     const chat = this.ensureEventChat(eventId);
     if (!chat) return { ok: false, reason: 'not_found' };
     const me = this.currentUser;
@@ -12819,6 +12909,7 @@ class Store {
       at: new Date().toISOString(),
       pending: true
     };
+    if (attachment) message.attachment = attachment;
     chat.messages.push(message);
     this.saveState();
     return { ok: true, message };
@@ -16022,6 +16113,14 @@ function oogTimeAgo(isoString) {
 }
 
 window.appStore = new Store();
+/* v40.3 — 채팅 첨부 규칙·표기를 화면·테스트·번들이 같은 함수로 본다. */
+window.oogChatAttachment = {
+  MAX_FILE: CHAT_FILE_MAX_BYTES,
+  MAX_PHOTO: CHAT_PHOTO_MAX_BYTES,
+  normalize: normalizeChatAttachment,
+  label: chatAttachmentLabel,
+  sizeLabel: chatFileSizeLabel
+};
 window.oogTimeAgo = oogTimeAgo;
 /* Sprint 26.5 — 앨범 업로드 스펙을 밖(api.js·번들·테스트)에서도 같은 값으로 읽게 한다. */
 window.OOG_ALBUM_SPEC = ALBUM_UPLOAD_SPEC;

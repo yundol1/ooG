@@ -453,6 +453,56 @@
     return `${STORAGE}/object/public/${bucket}/${path}`;
   }
 
+  /* ==========================================================================
+   * v40.3 (40일차 · Sprint 40) — 채팅방 파일 첨부 업로드
+   * --------------------------------------------------------------------------
+   *  사진은 uploadPhoto 가 `post-images/<내 uuid>/chat-…` 로 올린다(고른 그 순간).
+   *  PDF·문서 같은 **사진이 아닌 파일**은 uploadPhoto 가 `not_image` 로 거절하므로,
+   *  같은 자리·같은 이름 규칙(`chat-…`)으로 올리는 함수를 따로 둔다.
+   *  · 경로 첫 폴더는 내 uuid — 스토리지 정책이 그 값을 검사한다.
+   *  · 이름 규칙 `chat-` 은 v40.2 의 MEDIA_PREFIXES('post-images': photo-·chat-)와
+   *    고아 정리(collectBucketPaths)에 그대로 걸린다 — 메시지가 가리키면 남고, 아니면 지운다.
+   * ======================================================================== */
+  const MIME_EXT = {
+    'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif',
+    'application/pdf': 'pdf', 'text/plain': 'txt', 'text/csv': 'csv',
+    'application/zip': 'zip', 'application/json': 'json',
+    'application/msword': 'doc',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+    'application/vnd.ms-excel': 'xls',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+    'application/vnd.ms-powerpoint': 'ppt',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+    'application/x-hwp': 'hwp', 'application/haansofthwp': 'hwp', 'application/x-hwpx': 'hwpx'
+  };
+
+  /** 파일 이름·종류에서 확장자 — 이름에 붙은 확장자를 먼저 믿는다(한글 파일 등). */
+  function fileExt(name, mime) {
+    const byName = /\.([A-Za-z0-9]{1,6})$/.exec(String(name || ''));
+    if (byName) return byName[1].toLowerCase();
+    return MIME_EXT[String(mime || '').toLowerCase()] || 'bin';
+  }
+
+  /** 사진이 아닌 파일(data URL)을 버킷에 올리고 공개 주소를 돌려준다. */
+  async function uploadFile(dataUrl, bucket, kind, name) {
+    const u = currentUser();
+    if (!u || !isUuid(u.id)) return { ok: false, reason: 'no_session' };
+    const blob = dataUrlToBlob(dataUrl);
+    if (!blob) return { ok: false, reason: 'bad_data' };
+    const path = `${u.id}/${kind || 'chat'}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}.${fileExt(name, blob.type)}`;
+    try {
+      await request(`${STORAGE}/object/${bucket}/${path}`, {
+        method: 'POST',
+        body: blob,
+        headers: { 'Content-Type': blob.type || 'application/octet-stream', 'x-upsert': 'true' },
+        retry: 1
+      });
+      return { ok: true, bucket, path, url: publicUrl(bucket, path) };
+    } catch (e) {
+      return { ok: false, reason: e.code === 'network' ? 'network' : 'upload_failed', error: e };
+    }
+  }
+
   async function signedUrl(bucket, path, expiresIn = 3600) {
     try {
       const d = await request(`${STORAGE}/object/sign/${bucket}/${path}`, { method: 'POST', body: { expiresIn }, retry: 0 });
@@ -2155,7 +2205,7 @@
     rpc, emailHintForHandle, handleHintForEmail, handleAvailable,
     /* v37.7 — 가입 이메일 중복 확인 */
     checkEmail,
-    uploadPhoto, ensurePhotoUrl, publicUrl, signedUrl, dataUrlToBlob,
+    uploadPhoto, uploadFile, ensurePhotoUrl, publicUrl, signedUrl, dataUrlToBlob, fileExt,
     /* v40.0 (38일차) — 가입 사진을 내려받기 전에 올리기 · 서버 사진 합치기 */
     uploadPendingPhotos, mergeRemoteProfilePhotos,
     /* v39.0 (36일차) — 모임 전용 프로필 사진 · 사진 파일 정리 */

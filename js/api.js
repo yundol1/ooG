@@ -312,19 +312,22 @@
       method: 'POST', mutate: true,
       params: {
         roomId: { type: 'string', required: true },
-        text: { type: 'string', required: true, max: 500 },
+        /* v40.3 — 사진·파일만 보내는 말은 글자가 없다(둘 중 하나는 있어야 한다). */
+        text: { type: 'string', optional: true, max: 500 },
         /* Sprint 32 — 화면이 먼저 띄운 '전송 중' 말풍선의 id(있으면 그 말풍선을 확정한다). */
-        pendingId: { type: 'string', optional: true, max: 64 }
+        pendingId: { type: 'string', optional: true, max: 64 },
+        /* v40.3 — { kind:'photo'|'file', url, path, name, size, mime } */
+        attachment: { type: 'object', optional: true }
       },
       response: ['ok', 'message'],
       local: (store, p) => {
-        const message = store.sendChatMessage(p.roomId, p.text, { pendingId: p.pendingId });
+        const message = store.sendChatMessage(p.roomId, p.text || '', { pendingId: p.pendingId, attachment: p.attachment });
         if (!message) {
           const room = store.getChatRoom ? store.getChatRoom(p.roomId) : null;
           if (!room) throw new ApiError('not_found', '그 대화방을 찾지 못했어요', { details: { roomId: p.roomId } });
           throw new ApiError('validation', '보낼 말을 적어 주세요', { details: { field: 'text' } });
         }
-        return { ok: true, message: { id: message.id, text: message.text, at: message.at, from: message.from } };
+        return { ok: true, message: { id: message.id, text: message.text, at: message.at, from: message.from, attachment: message.attachment || null } };
       }
     },
     /* Sprint 31 — 모임 단체 채팅 보내기. */
@@ -332,19 +335,20 @@
       method: 'POST', mutate: true,
       params: {
         groupId: { type: 'string', required: true },
-        text: { type: 'string', required: true, max: 1000 },
-        pendingId: { type: 'string', optional: true, max: 64 }
+        text: { type: 'string', optional: true, max: 1000 },
+        pendingId: { type: 'string', optional: true, max: 64 },
+        attachment: { type: 'object', optional: true }
       },
       response: ['ok', 'message', 'confirmed'],
       local: (store, p) => {
-        const res = store.sendGroupChatMessage(p.groupId, p.text, { pendingId: p.pendingId });
+        const res = store.sendGroupChatMessage(p.groupId, p.text || '', { pendingId: p.pendingId, attachment: p.attachment });
         if (!res || !res.ok) {
           const reason = res && res.reason;
           if (reason === 'not_member') throw new ApiError('unauthorized', '이 모임의 멤버만 쓸 수 있어요', { details: { groupId: p.groupId } });
           throw new ApiError('validation', '보낼 말을 적어 주세요', { details: { field: 'text' } });
         }
         const m = res.message;
-        return { ok: true, confirmed: !!res.confirmed, message: { id: m.id, text: m.text, at: m.at, from: m.from, authorId: m.authorId, authorName: m.authorName } };
+        return { ok: true, confirmed: !!res.confirmed, message: { id: m.id, text: m.text, at: m.at, from: m.from, authorId: m.authorId, authorName: m.authorName, attachment: m.attachment || null } };
       }
     },
     /* v36.1 (#23461) — 일정 단톡방 보내기. 참석자(참석·대기)와 승인된 게스트만 쓸 수 있다. */
@@ -352,12 +356,13 @@
       method: 'POST', mutate: true,
       params: {
         eventId: { type: 'string', required: true },
-        text: { type: 'string', required: true, max: 1000 },
-        pendingId: { type: 'string', optional: true, max: 64 }
+        text: { type: 'string', optional: true, max: 1000 },
+        pendingId: { type: 'string', optional: true, max: 64 },
+        attachment: { type: 'object', optional: true }
       },
       response: ['ok', 'message', 'confirmed'],
       local: (store, p) => {
-        const res = store.sendEventChatMessage(p.eventId, p.text, { pendingId: p.pendingId });
+        const res = store.sendEventChatMessage(p.eventId, p.text || '', { pendingId: p.pendingId, attachment: p.attachment });
         if (!res || !res.ok) {
           const reason = res && res.reason;
           if (reason === 'permission') throw new ApiError('unauthorized', '이 일정의 참석자만 쓸 수 있어요', { details: { eventId: p.eventId } });
@@ -365,7 +370,7 @@
           throw new ApiError('validation', '보낼 말을 적어 주세요', { details: { field: 'text' } });
         }
         const m = res.message;
-        return { ok: true, confirmed: !!res.confirmed, message: { id: m.id, text: m.text, at: m.at, from: m.from, authorId: m.authorId, authorName: m.authorName } };
+        return { ok: true, confirmed: !!res.confirmed, message: { id: m.id, text: m.text, at: m.at, from: m.from, authorId: m.authorId, authorName: m.authorName, attachment: m.attachment || null } };
       }
     },
     'groups.list': {
@@ -659,28 +664,29 @@
       params: {
         roomId: { type: 'string', optional: true, max: 80 },
         groupId: { type: 'string', optional: true, max: 80 },
-        text: { type: 'string', required: true, max: 1000 },
-        pendingId: { type: 'string', optional: true, max: 64 }
+        text: { type: 'string', optional: true, max: 1000 },
+        pendingId: { type: 'string', optional: true, max: 64 },
+        attachment: { type: 'object', optional: true }
       },
       response: ['ok', 'kind', 'message'],
       local: (store, p) => {
         if (!p.roomId && !p.groupId) throw new ApiError('validation', '대화방이나 모임을 골라 주세요', { details: { field: 'roomId' } });
         if (p.groupId && !p.roomId) {
-          const res = store.sendGroupChatMessage(p.groupId, p.text, { pendingId: p.pendingId });
+          const res = store.sendGroupChatMessage(p.groupId, p.text || '', { pendingId: p.pendingId, attachment: p.attachment });
           if (!res || !res.ok) {
             const code = res && res.reason === 'not_member' ? 'unauthorized' : 'validation';
             throw new ApiError(code, code === 'unauthorized' ? '이 모임의 멤버만 쓸 수 있어요' : '보낼 말을 적어 주세요', { details: { groupId: p.groupId } });
           }
           const m = res.message;
-          return { ok: true, kind: 'group', message: { id: m.id, text: m.text, at: m.at, from: m.from, authorId: m.authorId, authorName: m.authorName } };
+          return { ok: true, kind: 'group', message: { id: m.id, text: m.text, at: m.at, from: m.from, authorId: m.authorId, authorName: m.authorName, attachment: m.attachment || null } };
         }
-        const message = store.sendChatMessage(p.roomId, p.text, { pendingId: p.pendingId });
+        const message = store.sendChatMessage(p.roomId, p.text || '', { pendingId: p.pendingId, attachment: p.attachment });
         if (!message) {
           const room = store.getChatRoom ? store.getChatRoom(p.roomId) : null;
           if (!room) throw new ApiError('not_found', '그 대화방을 찾지 못했어요', { details: { roomId: p.roomId } });
           throw new ApiError('validation', '보낼 말을 적어 주세요', { details: { field: 'text' } });
         }
-        return { ok: true, kind: 'dm', message: { id: message.id, text: message.text, at: message.at, from: message.from } };
+        return { ok: true, kind: 'dm', message: { id: message.id, text: message.text, at: message.at, from: message.from, attachment: message.attachment || null } };
       }
     },
     'notif.list': {
