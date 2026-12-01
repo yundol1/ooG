@@ -29292,22 +29292,24 @@ body.ga-lb-open { overflow: hidden; }
 .chat-attach-remove:active { background: var(--fill-subtle); }
 
 /* 말풍선 — 사진 액자 */
-.chat-bubble.is-photo { padding: 3px; background: var(--fill-subtle); color: var(--text); }
+.chat-bubble.is-photo { width: 226px; max-width: 100%; padding: 3px; background: var(--fill-subtle); color: var(--text); }
 .chat-msg.mine .chat-bubble.is-photo { background: var(--fill-subtle); color: var(--text); }
 .chat-photo {
   display: block;
   width: 100%;
-  max-width: 220px;
+  max-width: none;
+  height: auto;
   padding: 0;
   border: 0;
   border-radius: 15px;
   overflow: hidden;
   background: transparent;
+  line-height: 0;
 }
 .chat-photo-img {
   display: block;
   width: 100%;
-  max-width: 220px;
+  height: auto;
   max-height: 280px;
   object-fit: cover;
   border-radius: 15px;
