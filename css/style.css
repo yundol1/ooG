@@ -29319,7 +29319,7 @@ body.ga-lb-open { overflow: hidden; }
 .chat-bubble.is-file .chat-bubble-text { margin-top: 6px; padding: 0 6px 3px; }
 
 /* 말풍선 — 파일 카드 */
-.chat-bubble.is-file { padding: 6px; background: var(--fill-subtle); color: var(--text); }
+.chat-bubble.is-file { width: 226px; max-width: 100%; padding: 6px; background: var(--fill-subtle); color: var(--text); }
 .chat-msg.mine .chat-bubble.is-file { background: var(--fill-subtle); color: var(--text); }
 .chat-file {
   display: flex;

@@ -7194,7 +7194,7 @@ document.addEventListener('DOMContentLoaded', () => {
           </span>
         </div>`;
     }).join('');
-    el.groupChatMessages.scrollTop = el.groupChatMessages.scrollHeight;
+    scrollChatToEnd(el.groupChatMessages);
   }
 
   /* Sprint 32 — 모임 단체 채팅도 경계(`group.chat.send`)를 지난다(낙관적 업데이트 + 실패 롤백).
@@ -14513,6 +14513,16 @@ document.addEventListener('DOMContentLoaded', () => {
     return `${ampm} ${hour12}:${m}`;
   }
 
+  /** v40.3 — 사진·파일 말풍선은 그림이 늦게 자리를 잡는다. 조금 뒤 한 번 더 맨 아래로. */
+  function scrollChatToEnd(node) {
+    if (!node) return;
+    node.scrollTop = node.scrollHeight;
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => { node.scrollTop = node.scrollHeight; });
+    }
+    setTimeout(() => { node.scrollTop = node.scrollHeight; }, 140);
+  }
+
   /* ==========================================================================
    * v40.3 (40일차 · Sprint 40) — 채팅방 사진·파일 첨부
    * --------------------------------------------------------------------------
@@ -14802,7 +14812,7 @@ document.addEventListener('DOMContentLoaded', () => {
          <p class="post-comment-empty">첫 메시지를 보내 대화를 시작해 보세요. 상대가 취미에 맞춰 답장해요.</p>`;
 
     el.chatMessages.innerHTML = rows + secretCard + typing + empty;
-    el.chatMessages.scrollTop = el.chatMessages.scrollHeight;
+    scrollChatToEnd(el.chatMessages);
   }
 
   function openChatRoom(roomId) {
