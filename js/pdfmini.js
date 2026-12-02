@@ -121,6 +121,24 @@
     return { text, objs };
   }
 
+  /** `<<` 에서 시작하는 사전 하나를 겹침(<< >>)을 세어 끝까지 읽는다. */
+  function dictAfter(text, at) {
+    const start = text.indexOf('<<', at);
+    if (start < 0) return '';
+    let depth = 0;
+    let i = start;
+    while (i < text.length - 1) {
+      if (text[i] === '<' && text[i + 1] === '<') { depth += 1; i += 2; continue; }
+      if (text[i] === '>' && text[i + 1] === '>') {
+        depth -= 1; i += 2;
+        if (depth === 0) return text.slice(start, i);
+        continue;
+      }
+      i += 1;
+    }
+    return text.slice(start);
+  }
+
   function refOf(dict, key) {
     const m = new RegExp(`/${key}\\s+(\\d+)\\s+0\\s+R`).exec(dict || '');
     return m ? Number(m[1]) : null;
@@ -140,6 +158,9 @@
         data = unhex(data);
       } else if (name === 'ASCII85Decode' || name === 'A85') {
         data = ascii85(data);
+      } else if (name === 'DCTDecode' || name === 'DCT') {
+        /* JPEG 그대로 — 그림 그리는 쪽(drawXObject)이 Image 로 읽는다. */
+        if (filters.length === 1) return data;
       } else {
         return null;                     /* LZW·RunLength·Crypt 등은 그리지 않는다 */
       }
@@ -225,8 +246,11 @@
     const mb = mediaBoxOf(page.dict, objs);
     const pw = Math.abs(mb[2] - mb[0]) || 595;
     const ph = Math.abs(mb[3] - mb[1]) || 842;
-    const scale = PAGE_W / pw;
-    const H = Math.max(80, Math.round(ph * scale));
+    /* /Rotate — 스캔 문서에 흔하다. 90/270 은 가로·세로를 바꿔 그린다(0·180 은 그대로). */
+    const rot = (((Number((/\/Rotate\s+(-?\d+)/.exec(page.dict) || [])[1]) || 0) % 360) + 360) % 360;
+    const quarter = rot === 90 || rot === 270;
+    const scale = PAGE_W / (quarter ? ph : pw);
+    const H = Math.max(80, Math.round((quarter ? pw : ph) * scale));
 
     const canvas = document.createElement('canvas');
     canvas.width = PAGE_W;
@@ -239,8 +263,11 @@
     ctx.lineCap = 'round';
     ctx.textBaseline = 'alphabetic';
 
-    /* PDF 사용자 공간 → 캔버스(위아래 뒤집기) */
-    const base = [scale, 0, 0, -scale, -mb[0] * scale, (mb[1] + ph) * scale];
+    /* PDF 사용자 공간 → 캔버스. 기본은 위아래 뒤집기, 90/270 은 쪽을 돌려 놓는다. */
+    let base;
+    if (rot === 90) base = [0, scale, scale, 0, -mb[1] * scale, -mb[0] * scale];
+    else if (rot === 270) base = [0, -scale, -scale, 0, (mb[1] + ph) * scale, (mb[0] + pw) * scale];
+    else base = [scale, 0, 0, -scale, -mb[0] * scale, (mb[1] + ph) * scale];
 
     /* 내용 스트림 모으기 */
     let contentsRefs = [];
@@ -264,11 +291,14 @@
       const m = /\/Resources\s*(<<[\s\S]*?>>)/.exec(page.dict);
       if (m) resDict = m[1];
     }
-    const xo = /\/XObject\s*(?:(\d+)\s+0\s+R|<<([\s\S]*?)>>)/.exec(resDict);
+    const xo = /\/XObject\s*(?:(\d+)\s+0\s+R|<<)/.exec(resDict);
     if (xo) {
+      /* 자원 사전은 겹쳐 있다(/Font << >> /XObject << >>) — 첫 >> 에서 끊지 말고 짝을 세어 읽는다. */
       let block = xo[2] || '';
+      if (!block && xo[0].endsWith('<<')) block = dictAfter(resDict, xo.index + xo[0].length - 2);
       if (!block && xo[1] && objs.has(Number(xo[1]))) block = objs.get(Number(xo[1])).dict;
-      const re = /\/(\w+)\s+(\d+)\s+0\s+R/g;
+      /* 이름에는 점이 들어간다(FormXob.a79…) — 글자·숫자·._+- 를 받는다. */
+      const re = /\/([A-Za-z0-9_.+-]+)\s+(\d+)\s+0\s+R/g;
       let m;
       while ((m = re.exec(block))) xobjects.set(m[1], Number(m[2]));
     }
@@ -419,6 +449,38 @@
       const ref = xobjects.get(name);
       if (!ref || !objs.has(ref)) return;
       const obj = objs.get(ref);
+      /* Form XObject 안에 그림 한 장을 두는 PDF(워드·reportlab 등)는 그 Form 을 펼쳐 그린다. */
+      if (/\/Subtype\s*\/Form/.test(obj.dict)) {
+        const inner = await streamBytes(obj);
+        if (!inner) return;
+        const txt = latin1(inner);
+        const cm = /([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+cm\s*\/([A-Za-z0-9_.+-]+)\s+Do/.exec(txt);
+        if (!cm) return;
+        let innerRes = obj.dict;
+        const rRef = refOf(obj.dict, 'Resources');
+        if (rRef && objs.has(rRef)) innerRes = objs.get(rRef).dict;
+        const map = new Map();
+        const xs = /\/XObject\s*(?:\d+\s+0\s+R|<<)/.exec(innerRes);
+        let block = '';
+        if (xs) {
+          if (xs[0].endsWith('<<')) block = dictAfter(innerRes, xs.index + xs[0].length - 2);
+          const r2 = /\/([A-Za-z0-9_.+-]+)\s+(\d+)\s+0\s+R/g;
+          let mm;
+          while ((mm = r2.exec(block))) map.set(mm[1], Number(mm[2]));
+        }
+        const imageRef = map.get(cm[7]);
+        if (!imageRef || !objs.has(imageRef)) return;
+        const savedCtm = state.ctm;
+        state.ctm = mul(state.ctm, cm.slice(1, 7).map(Number));
+        const savedMap = new Map(xobjects);
+        xobjects.clear();
+        xobjects.set(cm[7], imageRef);
+        await drawXObject(cm[7]);
+        xobjects.clear();
+        savedMap.forEach((v, k) => xobjects.set(k, v));
+        state.ctm = savedCtm;
+        return;
+      }
       if (!/\/Subtype\s*\/Image/.test(obj.dict)) return;
       const data = await streamBytes(obj);
       if (!data || !data.length) return;
