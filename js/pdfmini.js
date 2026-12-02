@@ -168,6 +168,45 @@
     return data;
   }
 
+  /**
+   * 객체 스트림(/Type /ObjStm) 펼치기 — 요즘 PDF(크롬 인쇄·최신 워드)는 쪽·자원 사전을
+   * 압축 한 덩어리 안에 넣는다. 펼치지 않으면 쪽을 찾지 못해 미리보기가 비어 버린다.
+   *  구성: `/N 개수 /First 머리길이` + (객체번호 오프셋)×N + 객체 본문들(오프셋은 First 기준).
+   */
+  async function expandObjectStreams(objs) {
+    const stems = [...objs.values()].filter((o) => /\/Type\s*\/ObjStm/.test(o.dict || ''));
+    for (const st of stems) {
+      const data = await streamBytes(st);
+      if (!data) continue;
+      const text = latin1(data);
+      const n = Number((/\/N\s+(\d+)/.exec(st.dict) || [])[1] || 0);
+      const first = Number((/\/First\s+(\d+)/.exec(st.dict) || [])[1] || 0);
+      if (!n || !first) continue;
+      const head = text.slice(0, first).trim().split(/\s+/).map(Number);
+      for (let i = 0; i < n; i += 1) {
+        const num = head[i * 2];
+        const off = head[i * 2 + 1];
+        if (!Number.isFinite(num) || !Number.isFinite(off) || objs.has(num)) continue;
+        const start = first + off;
+        const next = i + 1 < n ? first + head[(i + 1) * 2 + 1] : text.length;
+        objs.set(num, { num, dict: text.slice(start, next), stream: null });
+      }
+    }
+  }
+
+  /** /Rotate — 쪽에 없으면 부모(/Pages)에서 물려받는다. */
+  function rotateOf(dict, objs) {
+    let d = dict;
+    for (let depth = 0; depth < 4; depth += 1) {
+      const m = /\/Rotate\s+(-?\d+)/.exec(d || '');
+      if (m) return ((Number(m[1]) % 360) + 360) % 360;
+      const parent = refOf(d, 'Parent');
+      if (!parent || !objs.has(parent)) break;
+      d = objs.get(parent).dict;
+    }
+    return 0;
+  }
+
   function firstPage(objs) {
     const pages = [];
     objs.forEach((o) => {
@@ -241,16 +280,17 @@
   /* ---------------- 그리기 ---------------- */
   async function renderPage(bytes) {
     const { objs } = parseObjects(bytes);
+    await expandObjectStreams(objs);
     const page = firstPage(objs);
     if (!page) return null;
     const mb = mediaBoxOf(page.dict, objs);
     const pw = Math.abs(mb[2] - mb[0]) || 595;
     const ph = Math.abs(mb[3] - mb[1]) || 842;
-    /* /Rotate — 스캔 문서에 흔하다. 90/270 은 가로·세로를 바꿔 그린다(0·180 은 그대로). */
-    const rot = (((Number((/\/Rotate\s+(-?\d+)/.exec(page.dict) || [])[1]) || 0) % 360) + 360) % 360;
-    const quarter = rot === 90 || rot === 270;
-    const scale = PAGE_W / (quarter ? ph : pw);
-    const H = Math.max(80, Math.round((quarter ? pw : ph) * scale));
+    /* /Rotate 는 **일부러 따르지 않는다**: 돌린 쪽을 우리가 다시 돌리면 글자·그림 자리가
+       PDF 마다 달라져 오히려 읽기 어려운 그림이 나왔다(12/3 실측). 회전 값은 무시하고
+       저장된 좌표 그대로 그린다 — 쪽이 옆으로 누워 보여도 내용은 빠짐없이 보인다. */
+    const scale = PAGE_W / pw;
+    const H = Math.max(80, Math.round(ph * scale));
 
     const canvas = document.createElement('canvas');
     canvas.width = PAGE_W;
@@ -263,11 +303,8 @@
     ctx.lineCap = 'round';
     ctx.textBaseline = 'alphabetic';
 
-    /* PDF 사용자 공간 → 캔버스. 기본은 위아래 뒤집기, 90/270 은 쪽을 돌려 놓는다. */
-    let base;
-    if (rot === 90) base = [0, scale, scale, 0, -mb[1] * scale, -mb[0] * scale];
-    else if (rot === 270) base = [0, -scale, -scale, 0, (mb[1] + ph) * scale, (mb[0] + pw) * scale];
-    else base = [scale, 0, 0, -scale, -mb[0] * scale, (mb[1] + ph) * scale];
+    /* PDF 사용자 공간 → 캔버스(위아래 뒤집기) */
+    const base = [scale, 0, 0, -scale, -mb[0] * scale, (mb[1] + ph) * scale];
 
     /* 내용 스트림 모으기 */
     let contentsRefs = [];
@@ -347,9 +384,13 @@
       /* 글자 폭을 글꼴에서 재서 다음 글자 자리로 — TJ 자간·다음 줄 위치가 대략 맞는다. */
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.translate(e, f);
+      /* 쪽이 돌아 있으면(/Rotate) 글자도 그 각도로 — atan2(b,a) 는 위아래 뒤집기(0/180)에 영향받지 않는다. */
+      const ang = Math.atan2(b, a);
+      if (ang) ctx.rotate(ang);
       ctx.fillStyle = state.fill;
       ctx.font = `${Math.max(4, Math.min(size, 220))}px ${state.font}`;
-      ctx.fillText(text, e, f);
+      ctx.fillText(text, 0, 0);
       const w = ctx.measureText(text).width;
       ctx.restore();
       state.tm = mul(state.tm, [1, 0, 0, 1, w / Math.max(0.0001, Math.hypot(a, b)), 0]);
