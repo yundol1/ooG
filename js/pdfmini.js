@@ -205,11 +205,12 @@
   }
 
   /* 행렬: [a b c d e f] */
+  /** 행렬 곱 M·N — 점은 N 을 먼저, 그다음 M 을 지난다(표준 열벡터 규칙). */
   function mul(m, n) {
     return [
-      m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3],
-      m[2] * n[0] + m[3] * n[2], m[2] * n[1] + m[3] * n[3],
-      m[4] * n[0] + m[5] * n[2] + n[4], m[4] * n[1] + m[5] * n[3] + n[5]
+      m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1],
+      m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3],
+      m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]
     ];
   }
   function apply(m, x, y) { return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]; }
@@ -356,7 +357,7 @@
       switch (name) {
         case 'q': state.stack.push({ ctm: state.ctm.slice(), fill: state.fill, stroke: state.stroke, lineWidth: state.lineWidth, font: state.font, fontSize: state.fontSize }); break;
         case 'Q': { const s = state.stack.pop(); if (s) Object.assign(state, s); break; }
-        case 'cm': if (nums.length >= 6) state.ctm = mul(nums.slice(-6), state.ctm); break;
+        case 'cm': if (nums.length >= 6) state.ctm = mul(state.ctm, nums.slice(-6)); break;
         case 'w': state.lineWidth = num(nums[0], 1); break;
         case 'g': case 'rg': case 'k': case 'sc': case 'scn': state.fill = colorFrom(nums, false); break;
         case 'G': case 'RG': case 'K': case 'SC': case 'SCN': state.stroke = colorFrom(nums, true); break;
