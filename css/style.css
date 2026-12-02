@@ -29614,7 +29614,9 @@ button.post-detail-author::after { top: 0; transform: none; height: var(--tap); 
   font-size: var(--fs-sub);
   font-weight: var(--fw-label);
 }
-.chat-photo-sheet-btn.primary { background: var(--green-grad); color: #FFFFFF; }
+/* 눌러야 하는 한 가지 행동 — 흰 글자가 또렷한 진한 초록(5.48:1). 그라데이션 대신 단색. */
+/* 라이트·다크 모두 같은 진한 초록(흰 글자 5.48:1) — 테마 토큰은 한쪽이 민트라 흰 글자가 흐려진다. */
+.chat-photo-sheet-btn.primary { background: #047857; color: #FFFFFF; }
 .chat-photo-sheet-btn:active { filter: brightness(0.96); }
 
 /* ④ 파일 카드 — 위에 PDF 첫 쪽 그림 */
