@@ -802,6 +802,7 @@ document.addEventListener('DOMContentLoaded', () => {
     profileAlbumBlock: $('#profile-album-block'),
     profileAlbumStrip: $('#profile-album-strip'),
     profileAlbumCount: $('#profile-album-count'),
+    profileAlbumName: $('#profile-album-name'),
     gaLightbox: $('#ga-lightbox'),
     gaLbImg: $('#ga-lb-img'),
     gaLbTitle: $('#ga-lb-title'),
@@ -811,6 +812,11 @@ document.addEventListener('DOMContentLoaded', () => {
     gaLbPrev: $('#ga-lb-prev'),
     gaLbNext: $('#ga-lb-next'),
     gaLbClose: $('#ga-lb-close'),
+    /* v40.4 — 라이트박스의 '저장'(44px) · 길게 눌러 열리는 저장 확인 시트 */
+    gaLbSave: $('#ga-lb-save'),
+    chatPhotoSheet: $('#chat-photo-sheet'),
+    chatPhotoSheetSave: $('#btn-chat-photo-save'),
+    chatPhotoSheetCancel: $('#btn-chat-photo-cancel'),
     profileUpcomingList: $('#profile-upcoming-list'),
     profileUpcomingCount: $('#profile-upcoming-count'),
     profilePastList: $('#profile-past-list'),
@@ -7169,6 +7175,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
     let lastDay = null;
+    ui.chatPhotoSets = {};
     el.groupChatMessages.innerHTML = messages.map((msg) => {
       const day = chatDayLabel(msg.at);
       const divider = day !== lastDay ? `<div class="chat-day"><span>${day}</span></div>` : '';
@@ -7194,6 +7201,7 @@ document.addEventListener('DOMContentLoaded', () => {
           </span>
         </div>`;
     }).join('');
+    hydrateChatFilePreviews(el.groupChatMessages);
     scrollChatToEnd(el.groupChatMessages);
   }
 
@@ -7209,8 +7217,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const ready = await readyChatAttachment();
     if (!ready.ok) return;
     const created = eventId
-      ? store.createPendingEventChatMessage(eventId, text, { attachment: ready.attachment })
-      : store.createPendingGroupChatMessage(groupId, text, { attachment: ready.attachment });
+      ? store.createPendingEventChatMessage(eventId, text, { attachments: ready.attachments })
+      : store.createPendingGroupChatMessage(groupId, text, { attachments: ready.attachments });
     if (!created.ok) {
       if (created.reason === 'empty') showToast('메시지나 사진·파일을 보내 주세요', 'warning');
       else if (created.reason === 'permission') showToast('이 일정의 참석자만 쓸 수 있어요', 'warning');
@@ -7223,8 +7231,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const message = created.message;
     const res = eventId
-      ? await store.apiCall('event.chat.send', { eventId, text: message.text, pendingId: message.id, attachment: message.attachment || null })
-      : await store.apiCall('group.chat.send', { groupId, text: message.text, pendingId: message.id, attachment: message.attachment || null });
+      ? await store.apiCall('event.chat.send', { eventId, text: message.text, pendingId: message.id, attachment: message.attachment || null, attachments: message.attachments || null })
+      : await store.apiCall('group.chat.send', { groupId, text: message.text, pendingId: message.id, attachment: message.attachment || null, attachments: message.attachments || null });
     if (!res.ok) {
       /* 실패 — 말풍선은 남기고 옆에 '재전송'(Sprint 33). 입력창은 비운 채로 둔다. */
       if (eventId) store.markPendingEventChatMessageFailed(eventId, message.id);
@@ -7234,10 +7242,10 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
     if (eventId) {
-      store.sendEventChatMessage(eventId, message.text, { pendingId: message.id, attachment: message.attachment || null });
+      store.sendEventChatMessage(eventId, message.text, { pendingId: message.id, attachment: message.attachment || null, attachments: message.attachments || null });
       if (res.meta && res.meta.queued) store.markQueuedEventChatMessage(eventId, message.id);
     } else {
-      store.sendGroupChatMessage(groupId, message.text, { pendingId: message.id, attachment: message.attachment || null });
+      store.sendGroupChatMessage(groupId, message.text, { pendingId: message.id, attachment: message.attachment || null, attachments: message.attachments || null });
       if (res.meta && res.meta.queued) store.markQueuedGroupChatMessage(groupId, message.id);
     }
     if (ui.openEventChatId === eventId && ui.openGroupChatId === groupId) renderGroupChatMessages();
@@ -7271,9 +7279,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!pending) return;
     store.retryPendingGroupChatMessage(groupId, messageId);
     if (ui.openGroupChatId === groupId) renderGroupChatMessages();
-    const res = await store.apiCall('group.chat.send', { groupId, text: pending.text, pendingId: messageId, attachment: pending.attachment || null });
+    const res = await store.apiCall('group.chat.send', { groupId, text: pending.text, pendingId: messageId, attachment: pending.attachment || null, attachments: pending.attachments || null });
     if (res.ok) {
-      store.sendGroupChatMessage(groupId, pending.text, { pendingId: messageId, attachment: pending.attachment || null });
+      store.sendGroupChatMessage(groupId, pending.text, { pendingId: messageId, attachment: pending.attachment || null, attachments: pending.attachments || null });
       if (res.meta && res.meta.queued) store.markQueuedGroupChatMessage(groupId, messageId);
       if (ui.openGroupChatId === groupId) renderGroupChatMessages();
       return;
@@ -7290,9 +7298,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!pending) return;
     store.retryPendingEventChatMessage(eventId, messageId);
     if (ui.openEventChatId === eventId) renderGroupChatMessages();
-    const res = await store.apiCall('event.chat.send', { eventId, text: pending.text, pendingId: messageId, attachment: pending.attachment || null });
+    const res = await store.apiCall('event.chat.send', { eventId, text: pending.text, pendingId: messageId, attachment: pending.attachment || null, attachments: pending.attachments || null });
     if (res.ok) {
-      store.sendEventChatMessage(eventId, pending.text, { pendingId: messageId, attachment: pending.attachment || null });
+      store.sendEventChatMessage(eventId, pending.text, { pendingId: messageId, attachment: pending.attachment || null, attachments: pending.attachments || null });
       if (res.meta && res.meta.queued) store.markQueuedEventChatMessage(eventId, messageId);
       if (ui.openEventChatId === eventId) renderGroupChatMessages();
       return;
@@ -7443,7 +7451,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <span class="member-detail-cell"><span class="member-detail-label">역할</span><span class="member-detail-value">${member.isMe && memberRole === 'member' ? '나' : store.roleLabel(memberRole)}</span></span>
           </div>
           ${albumThumbs ? `<div class="member-detail-album">
-            <span class="member-detail-label">모임 전용 프로필 앨범 <span class="ga-count">${store.getGroupMemberAlbum(grp.id, member.id).length}</span></span>
+            <span class="member-detail-label">${escapeHtml(grp.name)} <span class="ga-count">${store.getGroupMemberAlbum(grp.id, member.id).length}</span></span>
             <div class="ga-strip">${albumThumbs}</div>
           </div>` : ''}
           <div class="member-detail-actions">
@@ -8673,7 +8681,7 @@ document.addEventListener('DOMContentLoaded', () => {
    *  · 개발자 도구(예시 데이터·초기화)는 ?dev=1 에서만 DOM 에 그린다.
    *  · 행 48px · 구분선 좌우 16px · 그룹 사이 16px · 카드 없이 (styles 34-5).
    * ======================================================================== */
-  const APP_VERSION = 'v40.0';
+  const APP_VERSION = 'v40.4';
 
   /* 지금 보고 있는 설정 화면 — 'main' | 'notif' | 'theme' */
   let settingsView = 'main';
@@ -10419,20 +10427,32 @@ document.addEventListener('DOMContentLoaded', () => {
     if (el.groupChatFile) el.groupChatFile.click();
   });
   el.groupChatFile && el.groupChatFile.addEventListener('change', () => pickChatAttachment(el.groupChatFile));
-  el.groupChatAttachTray && el.groupChatAttachTray.addEventListener('click', (e) => {
-    if (!e.target.closest('[data-chat-attach-cancel]')) return;
-    e.preventDefault();
-    e.stopPropagation();
-    clearChatAttachment();
-  });
-  /* 말풍선 사진 — 누르면 전체 화면(v40.2 라이트박스). 첨부한 사진도 같은 자리로 간다. */
+  bindChatAttachTray(el.groupChatAttachTray);
+  /* 말풍선 사진 — 누르면 전체 화면(v40.2 라이트박스). 첨부한 사진도 같은 자리로 간다.
+     길게 누르면 저장 확인 시트, 오른쪽 클릭도 같은 시트. */
   el.groupChatMessages && el.groupChatMessages.addEventListener('click', (e) => {
-    const photo = e.target.closest('[data-chat-photo]');
+    const photo = chatPhotoAt(e.target);
     if (!photo) return;
     e.preventDefault();
     e.stopPropagation();
-    openChatPhotoLightbox(photo.dataset.chatPhoto, photo.dataset.chatPhotoName);
+    openChatPhotoSet(photo.setId, photo.at);
   });
+  if (el.groupChatMessages) {
+    el.groupChatMessages.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      beginChatPhotoPress(e.target, e.clientX, e.clientY);
+    });
+    el.groupChatMessages.addEventListener('pointermove', (e) => moveChatPhotoPress(e.clientX, e.clientY));
+    el.groupChatMessages.addEventListener('pointerup', cancelChatPhotoPress);
+    el.groupChatMessages.addEventListener('pointercancel', cancelChatPhotoPress);
+    el.groupChatMessages.addEventListener('pointerleave', cancelChatPhotoPress);
+    el.groupChatMessages.addEventListener('contextmenu', (e) => {
+      const photo = chatPhotoAt(e.target);
+      if (!photo) return;
+      e.preventDefault();
+      openChatPhotoSheet(photo.setId, photo.at);
+    });
+  }
   const groupChatBack = $('#btn-group-chat-back');
   groupChatBack && groupChatBack.addEventListener('click', closeGroupChat);
   const groupChatInfo = $('#btn-group-chat-info');
@@ -10497,6 +10517,27 @@ document.addEventListener('DOMContentLoaded', () => {
     if (grp) openGroupProfileSetup(grp.id, { manual: true });
   });
   if (el.gaLbClose) el.gaLbClose.addEventListener('click', closeGroupAlbumLightbox);
+  /* v40.4 — 라이트박스의 '저장'(44px). 채팅 사진과 내 모임 전용 사진을 기기에 내려받는다. */
+  if (el.gaLbSave) el.gaLbSave.addEventListener('click', () => {
+    const cur = albumLb.photos[albumLb.index];
+    if (!cur) return;
+    saveChatPhoto(cur.url, albumLb.saveBase || albumLb.title, albumLb.photos.length > 1 ? albumLb.index : null);
+  });
+  if (el.chatPhotoSheetSave) el.chatPhotoSheetSave.addEventListener('click', () => {
+    const t = chatPhotoSheetTarget;
+    closeChatPhotoSheet();
+    if (t) saveChatPhoto(t.url, t.name, t.index);
+  });
+  if (el.chatPhotoSheetCancel) el.chatPhotoSheetCancel.addEventListener('click', closeChatPhotoSheet);
+  if (el.chatPhotoSheet) {
+    el.chatPhotoSheet.addEventListener('click', (e) => {
+      if (e.target === el.chatPhotoSheet) closeChatPhotoSheet();
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (!el.chatPhotoSheet || el.chatPhotoSheet.hidden) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeChatPhotoSheet(); }
+  });
   if (el.gaLbPrev) el.gaLbPrev.addEventListener('click', () => stepGroupAlbum(-1));
   if (el.gaLbNext) el.gaLbNext.addEventListener('click', () => stepGroupAlbum(1));
   if (el.gaLightbox) {
@@ -14539,7 +14580,8 @@ document.addEventListener('DOMContentLoaded', () => {
    *  세션이 있는데 **파일**이 안 올라가면 보내지 않고 그 자리에서 다시 시도하게 한다
    *  (큰 data URL 이 서버 줄에 그대로 들어가지 않게).
    * ====================================================================== */
-  const CHAT_PHOTO_OUT = 1440;          // 채팅 사진 — 크게 봐도 충분한 선명도
+  const CHAT_PHOTO_OUT = 1440;          // 채팅 사진 — 크게 봐도 충분한 선명도(v40.3 그대로)
+  const CHAT_ATTACH_MAX = 5;            // v40.4 — 한 번에 최대 5장(사진·파일 섞어도 된다)
 
   function chatHasCloudSession() {
     const me = (store.state && store.state.currentUser) || {};
@@ -14563,36 +14605,75 @@ document.addEventListener('DOMContentLoaded', () => {
     return ui.openRoomId ? el.chatAttachTray : el.groupChatAttachTray;
   }
 
-  /** 입력줄 위 미리보기 — 고른 것 하나만 보인다(대화방마다 따로). */
+  /** 지금 방에 담아 둔 첨부들 — 방이 바뀌면 빈 목록. */
+  function chatAttachItems() {
+    const a = ui.attach;
+    const key = chatAttachKey();
+    if (!a || !Array.isArray(a.items) || a.key !== key) return [];
+    return a.items;
+  }
+
+  /** 담을 자리를 보장한다(방마다 따로 — 방을 옮기면 그 방의 목록). */
+  function ensureChatAttach(key) {
+    if (!ui.attach || ui.attach.key !== key || !Array.isArray(ui.attach.items)) {
+      ui.attach = { key, items: [], at: Date.now() };
+    }
+    return ui.attach;
+  }
+
+  function chatAttachItemState(item) {
+    if (!item) return '';
+    if (item.uploading) return '올리는 중…';
+    if (item.error) return item.error;
+    return '완료';
+  }
+
+  /**
+   * 입력줄 위 미리보기 — 고른 것들을 **한 줄에 최대 5칸**으로.
+   *  · 44px 칸 하나가 곧 '그 첨부 취소' 버튼이다(모서리에 × 표시).
+   *  · 올리는 중이면 흐리게, 실패면 빨간 테두리 — 다시 누르면 그 자리에서 다시 올린다.
+   *  · 오른쪽 끝에 44px '더 고르기'(+) 칸 — 5장이 차면 사라진다.
+   */
   function renderChatAttachTray() {
     [el.chatAttachTray, el.groupChatAttachTray].forEach((n) => {
       if (!n) return;
       n.hidden = true;
       n.innerHTML = '';
     });
-    const a = ui.attach;
-    const key = chatAttachKey();
     const node = chatAttachTray();
-    if (!node || !a || !a.item || a.key !== key) return;
-    const item = a.item;
-    const isPhoto = item.kind === 'photo';
-    const thumb = isPhoto && (item.url || item.dataUrl)
-      ? `<img class="chat-attach-img" src="${escapeHtml(item.url || item.dataUrl)}" alt="" decoding="async">`
-      : `<span class="chat-attach-file-ic" aria-hidden="true">${ic(isPhoto ? 'image' : 'file')}</span>`;
-    const note = item.uploading ? '올리는 중…'
-      : item.error ? item.error
-        : (isPhoto ? '사진 준비됐어요' : '보낼 준비됐어요');
+    const items = chatAttachItems();
+    if (!node || !items.length) return;
+    const uploading = items.some((i) => i.uploading);
+    const failed = items.filter((i) => i.error).length;
+    const note = uploading ? '올리는 중…'
+      : failed ? `올리지 못한 첨부 ${failed}개 · 다시 눌러 주세요`
+        : `${items.length}개 보낼 준비됐어요`;
+    const cells = items.map((item, i) => {
+      const isPhoto = item.kind === 'photo';
+      const src = item.url || item.dataUrl;
+      const thumb = isPhoto && src
+        ? `<img class="chat-attach-img" src="${escapeHtml(src)}" alt="" decoding="async">`
+        : `<span class="chat-attach-file-ic" aria-hidden="true">${ic(isPhoto ? 'image' : 'file')}</span>`;
+      const state = item.uploading ? '올리는 중' : (item.error ? '다시 시도' : '완료');
+      return `<button class="chat-attach-cell${item.uploading ? ' is-uploading' : ''}${item.error ? ' is-error' : ''}"
+                type="button" data-chat-attach-cell="${i}"
+                aria-label="${escapeHtml(isPhoto ? `사진 ${i + 1}` : item.name)} ${state} · 눌러서 빼기">
+          ${thumb}
+          <span class="chat-attach-x" aria-hidden="true">${item.error ? '!' : '×'}</span>
+        </button>`;
+    }).join('');
+    const add = items.length < CHAT_ATTACH_MAX
+      ? `<button class="chat-attach-add" type="button" data-chat-attach-add="1"
+                 aria-label="사진·파일 더 고르기 (${items.length} / ${CHAT_ATTACH_MAX})">
+           <span aria-hidden="true">${ic('plus')}</span>
+         </button>`
+      : '';
     node.innerHTML = `
-      <div class="chat-attach-item${item.uploading ? ' is-uploading' : ''}${item.error ? ' is-error' : ''}">
-        <span class="chat-attach-thumb">${thumb}</span>
-        <span class="chat-attach-meta">
-          <span class="chat-attach-name">${escapeHtml(isPhoto ? '사진' : item.name)}</span>
-          <span class="chat-attach-note">${escapeHtml(note)}</span>
-        </span>
-        <button class="chat-attach-remove" type="button" data-chat-attach-cancel="1" aria-label="첨부 취소">
-          <span aria-hidden="true">${ic('close')}</span>
-        </button>
-      </div>`;
+      <div class="chat-attach-head">
+        <span class="chat-attach-count">${items.length} / ${CHAT_ATTACH_MAX}</span>
+        <span class="chat-attach-note${failed ? ' is-error' : ''}">${escapeHtml(note)}</span>
+      </div>
+      <div class="chat-attach-list" role="list">${cells}${add}</div>`;
     node.hidden = false;
     hydrateIcons(node);
   }
@@ -14602,11 +14683,45 @@ document.addEventListener('DOMContentLoaded', () => {
     renderChatAttachTray();
   }
 
-  /** 고른 사진·파일을 그 자리에서 올린다(사진은 이미 줄여 둔 data URL). */
-  function startChatAttachmentUpload(key) {
+  /** 담은 첨부 하나를 뺀다(올리는 중이어도 화면에서 먼저 뺀다). */
+  function removeChatAttachmentAt(index) {
     const a = ui.attach;
-    if (!a || !a.item || a.key !== key) return Promise.resolve(null);
-    const item = a.item;
+    if (!a || !Array.isArray(a.items)) return;
+    const at = Number(index);
+    if (!Number.isInteger(at) || at < 0 || at >= a.items.length) return;
+    const [gone] = a.items.splice(at, 1);
+    /* 아직 올라가는 중이었으면 올린 파일이 남지 않게 표시만 해 둔다(고아 정리가 걷어 간다). */
+    if (gone) gone.removed = true;
+    renderChatAttachTray();
+  }
+
+  /** 미리보기 줄 하나에 붙는 동작 — 칸을 누르면 그 첨부를 빼고, '+ ' 칸은 더 고르기. */
+  function bindChatAttachTray(node) {
+    if (!node) return;
+    node.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const add = e.target.closest('[data-chat-attach-add]');
+      if (add) { const input = chatAttachInput(); if (input) input.click(); return; }
+      const cell = e.target.closest('[data-chat-attach-cell]');
+      if (!cell) return;
+      const items = chatAttachItems();
+      const item = items[Number(cell.dataset.chatAttachCell)];
+      /* 실패한 칸은 다시 올리기, 올라간 칸은 빼기. */
+      if (item && item.error && !item.uploading) {
+        item.error = null;
+        renderChatAttachTray();
+        startChatAttachmentUpload(ui.attach && ui.attach.key, item);
+        return;
+      }
+      removeChatAttachmentAt(cell.dataset.chatAttachCell);
+    });
+  }
+
+  /** 고른 사진·파일 하나를 그 자리에서 올린다(사진은 이미 줄여 둔 data URL). */
+  function startChatAttachmentUpload(key, item) {
+    const a = ui.attach;
+    if (!a || !item || a.key !== key) return Promise.resolve(null);
     if (item.url) return Promise.resolve(item);
     const cloud = window.OOGCloud;
     const hasSession = chatHasCloudSession();
@@ -14634,129 +14749,208 @@ document.addEventListener('DOMContentLoaded', () => {
         if (item.kind === 'photo') return settle(item.dataUrl, null, null);
         return settle(null, null, '파일을 올리지 못했어요');
       });
-    a.promise = job;
+    item.promise = job;
     return job;
   }
 
-  /** 고른 파일을 첨부 자리에 담는다 — 사진은 줄이고, 파일은 읽는다. */
+  /** 고른 파일들을 첨부 자리에 담는다 — 사진은 1440px·JPEG 0.82 로 줄이고, 파일은 그대로 읽는다.
+   *  여러 장을 한 번에 고를 수 있고(multiple), 한 장씩 여러 번 더해도 된다. 합쳐서 5개까지. */
   function pickChatAttachment(input) {
-    const file = input && input.files && input.files[0];
     const key = chatAttachKey();
-    if (!file || !key) { if (input) input.value = ''; return; }
+    if (!key) { if (input) input.value = ''; return; }
+    const files = [...((input && input.files) || [])];
+    if (input) input.value = '';                 /* 같은 파일을 다시 골라도 change 가 걸리게 */
+    if (!files.length) return;
+    const a = ensureChatAttach(key);
     const rule = store.getChatAttachmentRule();
-    const isImage = /^image\//.test(file.type || '');
-    const limit = isImage ? rule.photoMax : rule.fileMax;
-    if (Number(file.size) > limit) {
-      showToast(isImage
-        ? `사진은 ${store.chatFileSizeLabel(rule.photoMax)} 까지 보낼 수 있어요`
-        : `파일은 ${rule.fileMaxLabel} 까지 보낼 수 있어요`, 'warning');
-      input.value = '';
-      return;
-    }
-    const item = {
-      kind: isImage ? 'photo' : 'file',
-      name: String(file.name || (isImage ? '사진' : '파일')).slice(0, 80),
-      size: Number(file.size) || 0,
-      mime: String(file.type || ''),
-      dataUrl: null,
-      url: null,
-      path: null,
-      uploading: false,
-      error: null
-    };
-    ui.attach = { key, item, promise: null };
+    const max = Math.min(CHAT_ATTACH_MAX, rule.maxCount || CHAT_ATTACH_MAX);
+    let over = 0;
+    let tooBig = 0;
+    const picked = [];
+    files.forEach((file) => {
+      if (!file) return;
+      if (a.items.length >= max) { over += 1; return; }
+      const isImage = /^image\//.test(file.type || '');
+      const limit = isImage ? rule.photoMax : rule.fileMax;
+      if (Number(file.size) > limit) { tooBig += 1; return; }
+      const item = {
+        kind: isImage ? 'photo' : 'file',
+        name: String(file.name || (isImage ? '사진' : '파일')).slice(0, 80),
+        size: Number(file.size) || 0,
+        mime: String(file.type || ''),
+        dataUrl: null,
+        url: null,
+        path: null,
+        uploading: false,
+        error: null,
+        promise: null
+      };
+      a.items.push(item);
+      picked.push({ file, item, isImage });
+    });
+    if (over) showToast(`한 번에 ${max}개까지 보낼 수 있어요`, 'warning');
+    if (tooBig) showToast(`사진·파일은 ${rule.fileMaxLabel} 까지 보낼 수 있어요`, 'warning');
+    if (!picked.length) { renderChatAttachTray(); return; }
     renderChatAttachTray();
-    input.value = '';                 /* 같은 파일을 다시 골라도 change 가 걸리게 */
-    if (isImage) {
-      readImageFile(file, (dataUrl) => {
-        if (!ui.attach || ui.attach.item !== item) return;
-        item.dataUrl = dataUrl;
+    picked.forEach(({ file, item, isImage }) => {
+      if (isImage) {
+        readImageFile(file, (dataUrl) => {
+          if (item.removed) return;
+          item.dataUrl = dataUrl;
+          renderChatAttachTray();
+          startChatAttachmentUpload(key, item);
+        }, CHAT_PHOTO_OUT, 0.82, () => {
+          if (item.removed) return;
+          item.error = '사진을 읽지 못했어요';
+          renderChatAttachTray();
+        });
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (item.removed) return;
+        item.dataUrl = String(reader.result || '');
         renderChatAttachTray();
-        startChatAttachmentUpload(key);
-      }, CHAT_PHOTO_OUT, 0.82, () => {
-        if (!ui.attach || ui.attach.item !== item) return;
-        item.error = '사진을 읽지 못했어요';
+        startChatAttachmentUpload(key, item);
+      };
+      reader.onerror = () => {
+        if (item.removed) return;
+        item.error = '파일을 읽지 못했어요';
         renderChatAttachTray();
-      });
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (!ui.attach || ui.attach.item !== item) return;
-      item.dataUrl = String(reader.result || '');
-      renderChatAttachTray();
-      startChatAttachmentUpload(key);
-    };
-    reader.onerror = () => {
-      if (!ui.attach || ui.attach.item !== item) return;
-      item.error = '파일을 읽지 못했어요';
-      renderChatAttachTray();
-    };
-    reader.readAsDataURL(file);
+      };
+      reader.readAsDataURL(file);
+    });
   }
 
-  /** 보내기 직전 — 올리는 중이면 끝까지 기다리고, 준비된 첨부를 돌려준다. */
+  /** 보내기 직전 — 올리는 중이면 끝까지 기다리고, 준비된 첨부들을 돌려준다. */
   async function readyChatAttachment() {
-    const a = ui.attach;
+    const items = chatAttachItems();
     const key = chatAttachKey();
-    if (!a || !a.item || a.key !== key) return { ok: true, attachment: null };
-    if (a.promise) { try { await a.promise; } catch (e) { /* 아래에서 한 번 더 본다 */ } }
-    if (!a.item.url && !a.item.error) {
-      const item = await startChatAttachmentUpload(key);
-      if (!item) return { ok: true, attachment: null };
+    if (!items.length) return { ok: true, attachments: [] };
+    if (items.some((i) => i.promise)) {
+      try { await Promise.all(items.map((i) => i.promise || Promise.resolve())); } catch (e) { /* 아래에서 한 번 더 본다 */ }
     }
-    const item = a.item;
-    if (!item.url) {
-      showToast(item.error || '첨부를 올리지 못했어요', 'error');
+    for (const item of items) {
+      if (!item.url && !item.error && !item.removed) await startChatAttachmentUpload(key, item);
+    }
+    const failed = items.filter((i) => !i.url);
+    if (failed.length) {
+      showToast(failed[0].error || '첨부를 올리지 못했어요', 'error');
       return { ok: false };
     }
     return {
       ok: true,
-      attachment: store.normalizeChatAttachment({
+      attachments: items.map((item) => store.normalizeChatAttachment({
         kind: item.kind, url: item.url, path: item.path, name: item.name, size: item.size, mime: item.mime
-      })
+      })).filter(Boolean)
     };
   }
 
-  /** 말풍선 안의 첨부 — 사진은 누르면 크게, 파일은 이름·크기·여는 링크 카드. */
-  function chatAttachmentHTML(att) {
-    const a = store.normalizeChatAttachment(att);
-    if (!a) return '';
-    if (a.kind === 'photo') {
-      return `<button class="chat-photo" type="button" data-chat-photo="${escapeHtml(a.url)}"
-                data-chat-photo-name="${escapeHtml(a.name || '사진')}" aria-label="사진 크게 보기">
-          <img class="chat-photo-img" src="${escapeHtml(a.url)}" alt="보낸 사진" loading="lazy" decoding="async">
-        </button>`;
+  /** 말풍선 안의 사진 한 장 — 누르면 그 말의 사진들을 전체 화면으로. */
+  function chatPhotoButtonHTML(photo, setId, at, className) {
+    return `<button class="chat-photo${className ? ` ${className}` : ''}" type="button"
+              data-chat-photo-set="${escapeHtml(setId)}" data-chat-photo-at="${at}"
+              aria-label="사진 크게 보기 (${at + 1} / ${photo.total})">
+        <img class="chat-photo-img" src="${escapeHtml(photo.url)}" alt="보낸 사진" loading="lazy" decoding="async">
+      </button>`;
+  }
+
+  /** 말풍선 안의 첨부들 — 사진은 격자(2·3·4·5장), 파일은 이름·크기 카드. */
+  function chatAttachmentsHTML(list, setId) {
+    const arr = (list || []).map(store.normalizeChatAttachment).filter(Boolean);
+    const photos = arr.filter((a) => a.kind === 'photo');
+    const files = arr.filter((a) => a.kind === 'file');
+    const parts = [];
+    if (photos.length) {
+      const withTotal = photos.map((p, i) => ({ ...p, total: photos.length, index: i }));
+      if (photos.length === 1) {
+        parts.push(chatPhotoButtonHTML(withTotal[0], setId, 0, 'is-single'));
+      } else {
+        parts.push(`<div class="chat-photo-grid n-${photos.length}" role="group" aria-label="사진 ${photos.length}장">
+          ${withTotal.map((p, i) => chatPhotoButtonHTML(p, setId, i)).join('')}
+        </div>`);
+      }
     }
-    return `<a class="chat-file" href="${escapeHtml(a.url)}" download="${escapeHtml(a.name)}"
+    files.forEach((a, i) => {
+      parts.push(`<a class="chat-file" href="${escapeHtml(a.url)}" download="${escapeHtml(a.name)}"
                target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(a.name)} 열기">
-        <span class="chat-file-ic" aria-hidden="true">${ic('file')}</span>
-        <span class="chat-file-text">
-          <span class="chat-file-name">${escapeHtml(a.name)}</span>
-          <span class="chat-file-size">${escapeHtml(store.chatFileSizeLabel(a.size))}</span>
+        <span class="chat-file-preview" data-pdf-preview="${escapeHtml(a.url)}" data-pdf-name="${escapeHtml(a.name)}" data-pdf-kind="${escapeHtml(a.mime || '')}"><!-- PDF 첫 쪽 --></span>
+        <span class="chat-file-body">
+          <span class="chat-file-ic" aria-hidden="true">${ic('file')}</span>
+          <span class="chat-file-text">
+            <span class="chat-file-name">${escapeHtml(a.name)}</span>
+            <span class="chat-file-size">${escapeHtml(store.chatFileSizeLabel(a.size))}</span>
+          </span>
+          <span class="chat-file-dl" aria-hidden="true">${ic('download')}</span>
         </span>
-        <span class="chat-file-dl" aria-hidden="true">${ic('download')}</span>
-      </a>`;
+      </a>`);
+    });
+    return parts.join('');
+  }
+
+  /**
+   * 파일 카드의 **첫 쪽 미리보기**를 채운다 — PDF 만. 그림은 v40.4 의 경량 렌더러(js/pdfmini.js)가
+   *  브라우저 안에서 직접 그린다(바깥 라이브러리·CDN 없음 → file:// 번들에서도 같다).
+   *  · 암호화·특수 필터처럼 그릴 수 없는 PDF 는 조용히 배지로 남긴다(파일 카드는 그대로 동작).
+   */
+  function hydrateChatFilePreviews(root) {
+    const scope = root || document;
+    const nodes = [...scope.querySelectorAll('[data-pdf-preview]')];
+    nodes.forEach((node) => {
+      if (!node || node.dataset.pdfState) return;
+      const url = node.dataset.pdfPreview || '';
+      const name = node.dataset.pdfName || '';
+      const kind = node.dataset.pdfKind || '';
+      const looksPdf = /pdf/i.test(kind) || /\.pdf$/i.test(name) || /^data:application\/pdf/.test(url);
+      if (!looksPdf) { node.dataset.pdfState = 'skip'; return; }
+      const pdf = window.OOGPdf;
+      if (!pdf || !url) { node.dataset.pdfState = 'fail'; node.classList.add('is-fail'); return; }
+      node.dataset.pdfState = 'loading';
+      pdf.previewUrl(url).then((res) => {
+        if (!node.isConnected) return;
+        if (!res || !res.dataUrl || res.empty) {
+          node.dataset.pdfState = 'fail';
+          node.classList.add('is-fail');
+          return;
+        }
+        node.innerHTML = `<img class="chat-file-preview-img" src="${res.dataUrl}"
+          alt="${escapeHtml(name)} 첫 쪽 미리보기" decoding="async">`;
+        node.classList.add('is-on');
+        node.dataset.pdfState = 'done';
+      }).catch(() => { node.dataset.pdfState = 'fail'; node.classList.add('is-fail'); });
+    });
   }
 
   /** 말풍선 — 글자·사진·파일을 한 모양으로 그린다(빈 말풍선은 만들지 않는다). */
   function chatBubbleHTML(msg) {
-    const att = store.normalizeChatAttachment(msg.attachment);
+    const atts = store.chatMessageAttachments(msg);
     const text = msg.text ? escapeHtml(msg.text) : '';
-    if (!att) return `<div class="chat-bubble">${text}</div>`;
-    if (att.kind === 'photo') {
-      return `<div class="chat-bubble is-photo">${chatAttachmentHTML(att)}${text ? `<span class="chat-bubble-text">${text}</span>` : ''}</div>`;
-    }
-    return `<div class="chat-bubble is-file">${chatAttachmentHTML(att)}${text ? `<span class="chat-bubble-text">${text}</span>` : ''}</div>`;
+    if (!atts.length) return `<div class="chat-bubble">${text}</div>`;
+    /* 이 말의 사진 묶음 — 누른 사진부터 전체 화면으로 넘겨 본다. */
+    const setId = String(msg.id || '');
+    if (!ui.chatPhotoSets) ui.chatPhotoSets = {};
+    ui.chatPhotoSets[setId] = atts.filter((a) => a.kind === 'photo').map((a) => ({ url: a.url, name: a.name || '사진' }));
+    const hasPhoto = atts.some((a) => a.kind === 'photo');
+    const hasFile = atts.some((a) => a.kind === 'file');
+    const cls = hasPhoto && hasFile ? 'is-mixed' : (hasPhoto ? (atts.length > 1 ? 'is-photo-grid' : 'is-photo') : 'is-file');
+    return `<div class="chat-bubble ${cls}">${chatAttachmentsHTML(atts, setId)}${text ? `<span class="chat-bubble-text">${text}</span>` : ''}</div>`;
   }
 
-  /** 채팅 말풍선의 사진을 전체 화면으로 — v40.2 라이트박스를 그대로 쓴다(한 장). */
-  function openChatPhotoLightbox(url, name) {
-    if (!el.gaLightbox || !url) return;
-    albumLb.photos = [{ url }];
+  /** 채팅 말풍선의 사진들을 전체 화면으로 — v40.2 라이트박스를 그대로 쓴다(여러 장이면 넘겨 본다). */
+  function openChatPhotoLightbox(photosOrUrl, index, name) {
+    if (!el.gaLightbox) return;
+    const list = Array.isArray(photosOrUrl)
+      ? photosOrUrl.filter((p) => p && p.url)
+      : [{ url: String(photosOrUrl || ''), name: name || '사진' }];
+    if (!list.length || !list[0].url) return;
+    const at = Number(index);
+    albumLb.photos = list.slice();
     albumLb.groupId = null;
-    albumLb.title = '사진';
-    albumLb.index = 0;
+    albumLb.kind = 'chat';
+    albumLb.canSave = true;
+    albumLb.saveBase = (list[Math.max(0, Math.min(list.length - 1, Number.isInteger(at) ? at : 0))] || {}).name || '사진';
+    albumLb.title = list.length > 1 ? `사진 ${list.length}장` : '사진';
+    albumLb.index = Number.isInteger(at) && at >= 0 && at < list.length ? at : 0;
     albumLb.returnFocus = document.activeElement;
     /* 대화방(z 190) 위로 — 사진을 누른 자리에서 전체 화면으로 덮는다. */
     el.gaLightbox.classList.add('over-chat');
@@ -14766,10 +14960,121 @@ document.addEventListener('DOMContentLoaded', () => {
     if (el.gaLbClose) el.gaLbClose.focus();
   }
 
+  /** 말풍선의 사진 묶음에서 한 장을 연다(없으면 그냥 무시). */
+  function openChatPhotoSet(setId, at) {
+    const sets = ui.chatPhotoSets || {};
+    const list = sets[setId];
+    if (!list || !list.length) return;
+    openChatPhotoLightbox(list, Number(at) || 0);
+  }
+
+  /** 고른 사진을 기기에 저장한다 — 받아서 blob 으로(안 되면 새 창에서 길게 눌러 저장). */
+  function chatPhotoSaveName(name, index) {
+    const base = String(name || '사진').replace(/\.[A-Za-z0-9]{1,6}$/, '').trim() || '사진';
+    return `${base}${index != null ? `-${index + 1}` : ''}.jpg`;
+  }
+
+  async function saveChatPhoto(url, name, index) {
+    const target = String(url || '');
+    if (!target) return false;
+    const filename = chatPhotoSaveName(name, index);
+    const fire = (href, revoke) => {
+      const a = document.createElement('a');
+      a.href = href;
+      a.download = filename;
+      a.rel = 'noopener';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      if (revoke) setTimeout(() => { try { URL.revokeObjectURL(href); } catch (e) { /* 이미 사라졌다 */ } }, 8000);
+    };
+    try {
+      if (/^data:/.test(target)) {
+        fire(target, false);
+      } else {
+        const res = await fetch(target, { mode: 'cors', credentials: 'omit' });
+        if (!res.ok) throw new Error('http');
+        const blob = await res.blob();
+        fire(URL.createObjectURL(blob), true);
+      }
+      showToast('사진을 저장했어요', 'ok');
+      return true;
+    } catch (e) {
+      /* 다른 곳(Storage)의 사진은 브라우저가 바로 내려받지 못하게 막을 수 있다 —
+         새 창에서 열고 길게 눌러 저장하는 길을 안내한다(iOS 사진 앱에 저장). */
+      try {
+        const a = document.createElement('a');
+        a.href = target;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.click();
+      } catch (err) { /* 열지 못해도 아래 안내는 남긴다 */ }
+      showToast('새 창에서 사진을 길게 눌러 저장해 주세요', 'warning');
+      return false;
+    }
+  }
+
+  /* 길게 누르기(약 500ms) — 말풍선 사진 위에서 손을 떼지 않으면 저장 확인 시트가 열린다.
+     데스크톱은 오른쪽 클릭(contextmenu)도 같은 시트를 연다. */
+  const chatPress = { timer: null, setId: null, at: 0, x: 0, y: 0 };
+
+  function chatPhotoAt(target) {
+    const btn = target && target.closest ? target.closest('[data-chat-photo-set]') : null;
+    if (!btn) return null;
+    return { setId: btn.dataset.chatPhotoSet, at: Number(btn.dataset.chatPhotoAt) || 0, node: btn };
+  }
+
+  function beginChatPhotoPress(target, x, y) {
+    const hit = chatPhotoAt(target);
+    if (!hit) return;
+    clearTimeout(chatPress.timer);
+    chatPress.setId = hit.setId;
+    chatPress.at = hit.at;
+    chatPress.x = x;
+    chatPress.y = y;
+    chatPress.timer = setTimeout(() => {
+      chatPress.timer = null;
+      openChatPhotoSheet(hit.setId, hit.at);
+      if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(12);
+    }, 500);
+  }
+
+  function cancelChatPhotoPress() {
+    clearTimeout(chatPress.timer);
+    chatPress.timer = null;
+  }
+
+  function moveChatPhotoPress(x, y) {
+    if (!chatPress.timer) return;
+    if (Math.abs(x - chatPress.x) > 10 || Math.abs(y - chatPress.y) > 10) cancelChatPhotoPress();
+  }
+
+  /** 저장 확인 시트 — '사진 저장' · '닫기'(각 44px). */
+  function openChatPhotoSheet(setId, at) {
+    const list = (ui.chatPhotoSets || {})[setId];
+    const photo = list && list[Number(at) || 0];
+    if (!el.chatPhotoSheet || !photo) return;
+    chatPhotoSheetTarget = { url: photo.url, name: photo.name, index: Number(at) || 0 };
+    el.chatPhotoSheet.hidden = false;
+    document.body.classList.add('chat-sheet-open');
+    if (el.chatPhotoSheetSave) el.chatPhotoSheetSave.focus();
+  }
+
+  function closeChatPhotoSheet() {
+    if (!el.chatPhotoSheet || el.chatPhotoSheet.hidden) return;
+    el.chatPhotoSheet.hidden = true;
+    document.body.classList.remove('chat-sheet-open');
+    chatPhotoSheetTarget = null;
+  }
+
+  let chatPhotoSheetTarget = null;
+
   function renderChatMessages() {
     if (!el.chatMessages) return;
     const room = ui.openRoomId ? store.getChatRoom(ui.openRoomId) : null;
     if (!room) { el.chatMessages.innerHTML = ''; return; }
+    ui.chatPhotoSets = {};
 
     const messages = store.getChatMessages(room.id);
     let lastDay = null;
@@ -14812,6 +15117,7 @@ document.addEventListener('DOMContentLoaded', () => {
          <p class="post-comment-empty">첫 메시지를 보내 대화를 시작해 보세요. 상대가 취미에 맞춰 답장해요.</p>`;
 
     el.chatMessages.innerHTML = rows + secretCard + typing + empty;
+    hydrateChatFilePreviews(el.chatMessages);
     scrollChatToEnd(el.chatMessages);
   }
 
@@ -14889,7 +15195,7 @@ document.addEventListener('DOMContentLoaded', () => {
     /* v40.3 — 첨부가 있으면 올라갈 때까지 기다렸다가 같이 보낸다. */
     const ready = await readyChatAttachment();
     if (!ready.ok) return;
-    const created = store.createPendingChatMessage(roomId, text, { attachment: ready.attachment });
+    const created = store.createPendingChatMessage(roomId, text, { attachments: ready.attachments });
     if (!created.ok) {
       if (created.reason === 'empty') showToast('메시지나 사진·파일을 보내 주세요', 'warning');
       return;
@@ -14903,10 +15209,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const message = created.message;
     const res = await store.apiCall('dm.send', {
-      roomId, text: message.text, pendingId: message.id, attachment: message.attachment || null
+      roomId, text: message.text, pendingId: message.id, attachment: message.attachment || null, attachments: message.attachments || null
     });
     if (res.ok) {
-      store.sendChatMessage(roomId, message.text, { pendingId: message.id, attachment: message.attachment || null });
+      store.sendChatMessage(roomId, message.text, { pendingId: message.id, attachment: message.attachment || null, attachments: message.attachments || null });
       if (res.meta && res.meta.queued) store.markQueuedChatMessage(roomId, message.id);
       if (ui.openRoomId === roomId) renderChatMessages();
       renderChatRooms();
@@ -14929,10 +15235,10 @@ document.addEventListener('DOMContentLoaded', () => {
     store.retryPendingChatMessage(roomId, messageId);
     if (ui.openRoomId === roomId) renderChatMessages();
     const res = await store.apiCall('dm.send', {
-      roomId, text: pending.text, pendingId: messageId, attachment: pending.attachment || null
+      roomId, text: pending.text, pendingId: messageId, attachment: pending.attachment || null, attachments: pending.attachments || null
     });
     if (res.ok) {
-      store.sendChatMessage(roomId, pending.text, { pendingId: messageId, attachment: pending.attachment || null });
+      store.sendChatMessage(roomId, pending.text, { pendingId: messageId, attachment: pending.attachment || null, attachments: pending.attachments || null });
       if (res.meta && res.meta.queued) store.markQueuedChatMessage(roomId, messageId);
       if (ui.openRoomId === roomId) renderChatMessages();
       renderChatRooms();
@@ -14960,11 +15266,11 @@ document.addEventListener('DOMContentLoaded', () => {
       openSecretAlbum(secretView.dataset.secretView);
       return;
     }
-    const chatPhoto = e.target.closest('[data-chat-photo]');
+    const chatPhoto = chatPhotoAt(e.target);
     if (chatPhoto) {
       e.preventDefault();
       e.stopPropagation();
-      openChatPhotoLightbox(chatPhoto.dataset.chatPhoto, chatPhoto.dataset.chatPhotoName);
+      openChatPhotoSet(chatPhoto.setId, chatPhoto.at);
       return;
     }
     const btn = e.target.closest('[data-resend-dm]');
@@ -14975,6 +15281,23 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   function navibrateAvailable() { return typeof navigator !== 'undefined' && !!navigator.vibrate; }
+
+  if (el.chatMessages) {
+    el.chatMessages.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      beginChatPhotoPress(e.target, e.clientX, e.clientY);
+    });
+    el.chatMessages.addEventListener('pointermove', (e) => moveChatPhotoPress(e.clientX, e.clientY));
+    el.chatMessages.addEventListener('pointerup', cancelChatPhotoPress);
+    el.chatMessages.addEventListener('pointercancel', cancelChatPhotoPress);
+    el.chatMessages.addEventListener('pointerleave', cancelChatPhotoPress);
+    el.chatMessages.addEventListener('contextmenu', (e) => {
+      const photo = chatPhotoAt(e.target);
+      if (!photo) return;
+      e.preventDefault();
+      openChatPhotoSheet(photo.setId, photo.at);
+    });
+  }
 
   el.chatRooms && el.chatRooms.addEventListener('click', (e) => {
     const goMatch = e.target.closest('[data-go-match]');
@@ -15011,12 +15334,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (el.chatFile) el.chatFile.click();
   });
   el.chatFile && el.chatFile.addEventListener('change', () => pickChatAttachment(el.chatFile));
-  el.chatAttachTray && el.chatAttachTray.addEventListener('click', (e) => {
-    if (!e.target.closest('[data-chat-attach-cancel]')) return;
-    e.preventDefault();
-    e.stopPropagation();
-    clearChatAttachment();
-  });
+  bindChatAttachTray(el.chatAttachTray);
 
   el.chatInput && el.chatInput.addEventListener('keydown', (e) => {
     /* Enter 전송(한글 조합 중에는 무시), Shift+Enter 는 줄바꿈 없음(한 줄 입력) */
@@ -19766,7 +20084,7 @@ document.addEventListener('DOMContentLoaded', () => {
    *   · 누르면 풀스크린 라이트박스 — 좌우 넘김(손가락·화살표)·점 표시·닫기 44px.
    *   · 미가입자가 보는 모임 소개 카드의 멤버 잠금 규칙(v40.0)은 건드리지 않는다.
    * ====================================================================== */
-  const albumLb = { photos: [], index: 0, title: '', groupId: null };
+  const albumLb = { photos: [], index: 0, title: '', groupId: null, kind: 'album', canSave: false, saveBase: '' };
 
   /** 그 멤버의 모임 전용 사진 썸네일 줄(2장 이상일 때만 HTML 을 돌려준다). */
   function groupAlbumThumbsHTML(groupId, memberId, name) {
@@ -19777,7 +20095,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <button class="ga-thumb${i === 0 ? ' is-lead' : ''}" type="button"
               data-ga-open="${escapeHtml(groupId)}" data-ga-member="${escapeHtml(memberId || '')}"
               data-ga-index="${i}"
-              aria-label="${escapeHtml(who)} 모임 전용 사진 ${i + 1}번 크게 보기${i === 0 ? ' (대표)' : ''}">
+              aria-label="${escapeHtml(who)} · ${escapeHtml(store.getGroup(groupId) ? store.getGroup(groupId).name : '모임')} 사진 ${i + 1}번 크게 보기${i === 0 ? ' (대표)' : ''}">
         <img src="${escapeHtml(p.url)}" alt="" loading="lazy" decoding="async">
         ${i === 0 ? '<span class="ga-badge">대표</span>' : ''}
       </button>`).join('');
@@ -19796,6 +20114,8 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
     if (el.profileAlbumCount) el.profileAlbumCount.textContent = String(photos.length);
+    /* v40.4 — 제목은 그 모임의 이름 그대로(아래 설명이 '이 모임에서만 쓰는 내 얼굴 사진'이라고 알려 준다). */
+    if (el.profileAlbumName) el.profileAlbumName.textContent = grp.name;
     if (el.profileAlbumStrip) el.profileAlbumStrip.innerHTML = groupAlbumThumbsHTML(grp.id, '', '내');
   }
 
@@ -19808,7 +20128,7 @@ document.addEventListener('DOMContentLoaded', () => {
       el.gaLbImg.src = cur.url;
       el.gaLbImg.alt = `${albumLb.title} 사진 ${albumLb.index + 1} / ${total}`;
     }
-    if (el.gaLbTitle) el.gaLbTitle.textContent = albumLb.title || '모임 전용 프로필 앨범';
+    if (el.gaLbTitle) el.gaLbTitle.textContent = albumLb.title || '모임 사진';
     if (el.gaLbCount) el.gaLbCount.textContent = `${albumLb.index + 1} / ${total}`;
     if (el.gaLbDots) {
       /* 점은 **표시**다 — 넘기는 일은 좌우 버튼(44px)·손가락 스와이프가 맡는다.
@@ -19820,6 +20140,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const single = total < 2;
     if (el.gaLbPrev) { el.gaLbPrev.hidden = single; el.gaLbPrev.disabled = single; }
     if (el.gaLbNext) { el.gaLbNext.hidden = single; el.gaLbNext.disabled = single; }
+    /* v40.4 — 저장 버튼은 내려받을 수 있는 사진일 때만(채팅 사진 · 내 모임 사진). */
+    if (el.gaLbSave) {
+      const can = !!albumLb.canSave && !!cur.url;
+      el.gaLbSave.hidden = !can;
+      el.gaLbSave.setAttribute('aria-label', can ? `${albumLb.index + 1}번째 사진 저장하기` : '이 사진은 저장할 수 없어요');
+    }
   }
 
   /** 라이트박스 열기 — 그 멤버의 모임 전용 사진을 그 자리에서 크게. */
@@ -19830,8 +20156,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const grp = store.getGroup(groupId);
     albumLb.photos = photos.slice();
     albumLb.groupId = groupId;
-    albumLb.title = `${name || (memberId ? '멤버' : '내')} 모임 전용 프로필 앨범`
-      + (grp ? ` · ${grp.name}` : '');
+    /* v40.4 — '모임 전용 프로필 앨범' 대신 그 모임의 이름. 누구 사진인지는 이름으로 구분한다. */
+    albumLb.title = grp ? (memberId ? `${grp.name} · ${name || '멤버'}` : grp.name) : (name || '모임 사진');
+    albumLb.saveBase = `${grp ? grp.name : '모임'}${memberId ? ` ${name || '멤버'}` : ''}`;
+    albumLb.canSave = !memberId;      /* 다른 멤버 사진은 내려받지 않는다(프라이버시) */
     const at = Number(index);
     albumLb.index = Number.isInteger(at) && at >= 0 && at < photos.length ? at : 0;
     albumLb.returnFocus = document.activeElement;
@@ -23024,28 +23352,54 @@ document.addEventListener('DOMContentLoaded', () => {
     /* v40.3 — 채팅 사진·파일 첨부(검사·미리보기에서 같은 함수를 본다) */
     clearChatAttachment, renderChatAttachTray, openChatPhoto: openChatPhotoLightbox,
     getChatAttachState: () => {
-      const item = ui.attach && ui.attach.item;
+      const items = chatAttachItems();
+      const item = items[0] || null;
       const node = chatAttachTray();
       const note = node ? node.querySelector('.chat-attach-note') : null;
-      const name = node ? node.querySelector('.chat-attach-name') : null;
+      const count = node ? node.querySelector('.chat-attach-count') : null;
+      const cells = node ? [...node.querySelectorAll('[data-chat-attach-cell]')] : [];
       return {
         key: chatAttachKey(),
-        hasItem: !!item,
+        hasItem: items.length > 0,
+        count: items.length,
+        items: items.map((i) => ({
+          kind: i.kind, name: i.name, size: i.size, uploading: !!i.uploading,
+          error: i.error || null, url: i.url || null, path: i.path || null
+        })),
         kind: item ? item.kind : null,
         name: item ? item.name : null,
         size: item ? item.size : 0,
-        uploading: !!(item && item.uploading),
+        uploading: items.some((i) => i.uploading),
         error: item ? item.error : null,
         url: item ? (item.url || null) : null,
         storedUrl: item ? (/^data:/.test(String(item.url || '')) ? null : item.url) : null,
         dataUrl: item ? (/^data:/.test(String(item.dataUrl || '')) ? 'data' : null) : null,
         path: item ? (item.path || null) : null,
         trayHidden: node ? node.hidden : null,
-        trayName: name ? name.textContent : '',
+        trayName: items.length ? String(items.length) : '',
         trayNote: note ? note.textContent : '',
+        countLabel: count ? count.textContent : '',
+        cells: cells.map((c) => ({
+          w: Math.round(c.getBoundingClientRect().width), h: Math.round(c.getBoundingClientRect().height),
+          label: c.getAttribute('aria-label') || ''
+        })),
+        addButton: node ? !!node.querySelector('[data-chat-attach-add]') : false,
         rule: store.getChatAttachmentRule()
       };
     },
+    /* v40.4 — 사진 저장 · PDF 첫 쪽 · 다중 첨부(검사·미리보기에서 같은 함수를 본다) */
+    openChatPhotoSet: (setId, at) => openChatPhotoSet(setId, at),
+    openChatPhotoSheet: (setId, at) => openChatPhotoSheet(setId, at),
+    closeChatPhotoSheet,
+    saveChatPhoto,
+    getChatPhotoSheetState: () => ({
+      open: !!(el.chatPhotoSheet && !el.chatPhotoSheet.hidden),
+      saveH: el.chatPhotoSheetSave ? Math.round(el.chatPhotoSheetSave.getBoundingClientRect().height) : 0,
+      cancelH: el.chatPhotoSheetCancel ? Math.round(el.chatPhotoSheetCancel.getBoundingClientRect().height) : 0
+    }),
+    getChatPhotoSets: () => Object.keys(ui.chatPhotoSets || {}).map((k) => ({ id: k, n: (ui.chatPhotoSets[k] || []).length })),
+    hydrateChatFilePreviews,
+    chatPhotoOut: CHAT_PHOTO_OUT,
     /* Sprint 15 — 공지 · 일정 상세 · 운영진 · 모임 내 1:1 · 돋보기 · 내 피드 */
     openNoticeSheet, renderNoticeSheet, openEventDetail, renderEventDetail,
     /* v36.1 (#23461) — 일정 단톡방 · 게스트 전용 화면 */

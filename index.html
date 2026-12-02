@@ -33,7 +33,7 @@
   <!-- ===== PWA (Sprint 5) — 홈 화면에 추가 · 앱처럼 실행 ===== -->
   <link rel="manifest" href="manifest.json">
   <!-- v39.9 (#27907) — 기기에 남은 옛 JS 를 알아채기 위한 표식(version.json 과 짝) -->
-  <meta name="oog-version" content="v40.3">
+  <meta name="oog-version" content="v40.4">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -43,7 +43,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2310B981'/%3E%3Ctext x='32' y='42' font-family='sans-serif' font-size='30' font-weight='800' fill='white' text-anchor='middle'%3EooG%3C/text%3E%3C/svg%3E">
   <meta name="description" content="ooG(우그) - 취미로 이어지는 사람과 모임">
   <title>ooG(우그) - 취미로 이어지는 사람과 모임</title>
-  <link rel="stylesheet" href="css/style.css?v=40.3">
+  <link rel="stylesheet" href="css/style.css?v=40.4">
 </head>
 <body>
   <noscript>
@@ -644,7 +644,8 @@
              · 사진이 한 장뿐이거나 없으면 이 블록은 통째로 접힌다(빈 앨범 UI 없음). -->
         <section class="profile-block ga-block" id="profile-album-block" aria-labelledby="profile-album-title" hidden>
           <div class="profile-block-head">
-            <h3 class="profile-block-title" id="profile-album-title">모임 전용 프로필 앨범 <span class="section-count" id="profile-album-count">0</span></h3>
+            <!-- v40.4 — '모임 전용 프로필 앨범' 대신 그 모임의 이름을 그대로 보여 준다 -->
+            <h3 class="profile-block-title" id="profile-album-title"><span id="profile-album-name">모임</span> <span class="section-count" id="profile-album-count">0</span></h3>
             <button class="text-btn" id="btn-profile-album-edit" type="button">사진 관리</button>
           </div>
           <!-- v40.3 — '내가 올린 글 사진'과 헷갈리지 않게 한 줄 설명 -->
@@ -1922,7 +1923,7 @@
           <button type="submit" class="chat-send-btn" id="btn-group-chat-send" aria-label="메시지 보내기">
             <span class="oo-icon-18" aria-hidden="true" data-oog-icon="send"></span>
           </button>
-          <input class="photo-file" id="group-chat-file" type="file" hidden
+          <input class="photo-file" id="group-chat-file" type="file" hidden multiple
                  accept="image/*,application/pdf,text/plain,.doc,.docx,.hwp,.hwpx,.ppt,.pptx,.xls,.xlsx,.zip">
         </form>
       </div>
@@ -1963,7 +1964,7 @@
           <button type="submit" class="chat-send-btn" id="btn-chat-send" aria-label="메시지 보내기">
             <span class="oo-icon-18" aria-hidden="true" data-oog-icon="send"></span>
           </button>
-          <input class="photo-file" id="chat-file" type="file" hidden
+          <input class="photo-file" id="chat-file" type="file" hidden multiple
                  accept="image/*,application/pdf,text/plain,.doc,.docx,.hwp,.hwpx,.ppt,.pptx,.xls,.xlsx,.zip">
         </form>
       </div>
@@ -2385,6 +2386,9 @@
     <div class="ga-lb-top">
       <span class="ga-lb-title" id="ga-lb-title">모임 전용 프로필 앨범</span>
       <span class="ga-lb-count" id="ga-lb-count">1 / 1</span>
+      <button class="ga-lb-save" id="ga-lb-save" type="button" aria-label="이 사진 저장하기">
+        <span aria-hidden="true" data-oog-icon="download"></span><span>저장</span>
+      </button>
       <button class="ga-lb-close" id="ga-lb-close" type="button" aria-label="닫기">&times;</button>
     </div>
     <div class="ga-lb-stage" id="ga-lb-stage">
@@ -2395,10 +2399,21 @@
     <div class="ga-lb-dots" id="ga-lb-dots" role="tablist" aria-label="사진 고르기"><!-- JS --></div>
   </div>
 
-  <script src="js/icons.js?v=40.3"></script>
-  <script src="js/store.js?v=40.3"></script>
-  <script src="js/api.js?v=40.3"></script>
-  <script src="js/cloud.js?v=40.3"></script>
-  <script src="js/app.js?v=40.3"></script>
+  <!-- v40.4 — 보낸 사진을 길게 누르면(또는 오른쪽 클릭) 저장 확인 시트가 열린다 -->
+  <div class="chat-photo-sheet" id="chat-photo-sheet" hidden>
+    <div class="chat-photo-sheet-panel" role="dialog" aria-modal="true" aria-label="사진 저장">
+      <p class="chat-photo-sheet-title">사진 저장</p>
+      <button class="chat-photo-sheet-btn primary" id="btn-chat-photo-save" type="button">사진 저장</button>
+      <button class="chat-photo-sheet-btn" id="btn-chat-photo-cancel" type="button">닫기</button>
+    </div>
+  </div>
+
+  <script src="js/icons.js?v=40.4"></script>
+  <script src="js/store.js?v=40.4"></script>
+  <script src="js/api.js?v=40.4"></script>
+  <script src="js/cloud.js?v=40.4"></script>
+  <!-- v40.4 — PDF 첫 쪽 미리보기(외부 라이브러리 없이 직접 그린다 · 번들에서도 그대로) -->
+  <script src="js/pdfmini.js?v=40.4"></script>
+  <script src="js/app.js?v=40.4"></script>
 </body>
 </html>

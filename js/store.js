@@ -203,7 +203,65 @@ function normalizeChatAttachment(att) {
   return { kind, url, path, name, size, mime };
 }
 
-/** 목록·미리보기에 쓰는 한 줄 — 글자 대신 '사진' · '파일 · 이름'. */
+/* v40.4 (41일차) — 사진은 한 번에 최대 5장까지 한 말에 싣는다.
+   메시지는 **새 모양** `attachments: [...]` 를 쓰고, 옛 메시지·옛 클라이언트와 맞물리게
+   첫 장을 `attachment` 에도 그대로 둔다(하위 호환 — v40.3 이하가 읽어도 사진이 보인다). */
+const CHAT_ATTACH_MAX = 5;
+
+/** 한 말에 실을 첨부들 — `{attachment}` 하나 또는 `{attachments:[...]}` 를 모두 받는다. */
+function normalizeChatAttachments(source) {
+  const opts = source || {};
+  const list = Array.isArray(opts.attachments) ? opts.attachments
+    : (Array.isArray(opts) ? opts : (opts.attachment ? [opts.attachment] : []));
+  const out = [];
+  for (let i = 0; i < list.length; i += 1) {
+    if (out.length >= CHAT_ATTACH_MAX) break;
+    const a = normalizeChatAttachment(list[i]);
+    if (a) out.push(a);
+  }
+  return out;
+}
+
+/** 메시지에 실린 첨부 모두 — 옛 메시지(`attachment` 한 개)도 그대로 읽는다. */
+function chatMessageAttachments(msg) {
+  if (!msg) return [];
+  if (Array.isArray(msg.attachments) && msg.attachments.length) {
+    return normalizeChatAttachments({ attachments: msg.attachments });
+  }
+  return normalizeChatAttachments({ attachment: msg.attachment });
+}
+
+/** 메시지에 첨부를 싣는다 — 새 모양과 옛 모양을 함께.
+ *  한 장이면 옛 모양만 써서(빈 배열 소음 없이) v40.3 이하와 똑같이 보인다. */
+function setMessageAttachments(msg, list) {
+  const arr = Array.isArray(list) ? list.filter(Boolean) : [];
+  if (!arr.length) return;
+  msg.attachments = arr;
+  msg.attachment = arr[0];
+}
+
+/** 목록·미리보기에 쓰는 한 줄 — 글자 대신 '사진' · '사진 3장' · '파일 · 이름' · '사진 2장 · 파일 1개'. */
+function chatAttachmentsLabel(list) {
+  const arr = (Array.isArray(list) ? list : []).map(normalizeChatAttachment).filter(Boolean);
+  if (!arr.length) return '';
+  if (arr.length === 1) return arr[0].kind === 'photo' ? '사진' : `파일 · ${arr[0].name}`;
+  const photos = arr.filter((a) => a.kind === 'photo').length;
+  const files = arr.length - photos;
+  const parts = [];
+  if (photos) parts.push(`사진 ${photos}장`);
+  if (files) parts.push(`파일 ${files}개`);
+  return parts.join(' · ');
+}
+
+/** 목록 한 줄 — 글자가 있으면 글자, 없으면 첨부 요약. */
+function chatMessageLabel(msg) {
+  if (!msg) return '';
+  const text = String(msg.text || '');
+  if (text) return text;
+  return chatAttachmentsLabel(chatMessageAttachments(msg));
+}
+
+/** 목록·미리보기에 쓰는 한 줄(첨부 한 개) — 옛 이름 그대로 둔다. */
 function chatAttachmentLabel(att) {
   const a = normalizeChatAttachment(att);
   if (!a) return '';
@@ -8953,12 +9011,30 @@ class Store {
       fileMax: CHAT_FILE_MAX_BYTES,
       photoMax: CHAT_PHOTO_MAX_BYTES,
       fileMaxLabel: chatFileSizeLabel(CHAT_FILE_MAX_BYTES),
+      maxCount: CHAT_ATTACH_MAX,
       kinds: ['photo', 'file']
     };
   }
 
   normalizeChatAttachment(att) {
     return normalizeChatAttachment(att);
+  }
+
+  /* v40.4 — 한 말에 최대 5개(사진·파일 섞어도 된다). 옛 모양(attachment 하나)도 함께 읽는다. */
+  normalizeChatAttachments(source) {
+    return normalizeChatAttachments(source);
+  }
+
+  chatMessageAttachments(msg) {
+    return chatMessageAttachments(msg);
+  }
+
+  chatAttachmentsLabel(list) {
+    return chatAttachmentsLabel(list);
+  }
+
+  chatMessageLabel(msg) {
+    return chatMessageLabel(msg);
   }
 
   chatAttachmentLabel(att) {
@@ -8976,8 +9052,8 @@ class Store {
     const room = this.getChatRoom(roomId);
     const body = String(text || '').trim();
     /* v40.3 — 글자 없이 사진·파일만 보내도 된다. */
-    const attachment = normalizeChatAttachment(options && options.attachment);
-    if (!room || (!body && !attachment)) return null;
+    const attachments = normalizeChatAttachments(options);
+    if (!room || (!body && !attachments.length)) return null;
     if (!Array.isArray(room.messages)) room.messages = [];
     const pendingId = options && options.pendingId;
     if (pendingId) {
@@ -8987,8 +9063,8 @@ class Store {
         pending.queued = false;
         pending.at = new Date().toISOString();
         pending.text = body.slice(0, 500);
-        if (attachment) pending.attachment = attachment;
-        room.lastMessage = pending.text || chatAttachmentLabel(attachment);
+        if (attachments.length) setMessageAttachments(pending, attachments);
+        room.lastMessage = pending.text || chatAttachmentsLabel(attachments);
         room.lastTime = '방금';
         room.unreadCount = 0;
         room.isNewMatch = false;
@@ -9002,9 +9078,9 @@ class Store {
       text: body.slice(0, 500),
       at: new Date().toISOString()
     };
-    if (attachment) message.attachment = attachment;
+    if (attachments.length) setMessageAttachments(message, attachments);
     room.messages.push(message);
-    room.lastMessage = message.text || chatAttachmentLabel(attachment);
+    room.lastMessage = message.text || chatAttachmentsLabel(attachments);
     room.lastTime = '방금';
     room.unreadCount = 0;
     room.isNewMatch = false;
@@ -9016,9 +9092,9 @@ class Store {
   createPendingChatMessage(roomId, text, options = {}) {
     const room = this.getChatRoom(roomId);
     const body = String(text || '').trim().slice(0, 500);
-    const attachment = normalizeChatAttachment(options && options.attachment);
+    const attachments = normalizeChatAttachments(options);
     if (!room) return { ok: false, reason: 'not_found' };
-    if (!body && !attachment) return { ok: false, reason: 'empty' };
+    if (!body && !attachments.length) return { ok: false, reason: 'empty' };
     if (!Array.isArray(room.messages)) room.messages = [];
     const message = {
       id: `pm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
@@ -9027,7 +9103,7 @@ class Store {
       at: new Date().toISOString(),
       pending: true
     };
-    if (attachment) message.attachment = attachment;
+    if (attachments.length) setMessageAttachments(message, attachments);
     room.messages.push(message);
     room.unreadCount = 0;
     room.isNewMatch = false;
@@ -9043,7 +9119,7 @@ class Store {
     if (idx < 0) return { ok: false, reason: 'not_found' };
     const [removed] = room.messages.splice(idx, 1);
     const last = room.messages[room.messages.length - 1] || null;
-    room.lastMessage = last ? (last.text || chatAttachmentLabel(last.attachment)) : '';
+    room.lastMessage = last ? chatMessageLabel(last) : '';
     room.lastTime = last ? '방금' : '';
     this.saveState();
     return { ok: true, removed };
@@ -12560,7 +12636,7 @@ class Store {
     return {
       groupId,
       count: messages.length,
-      lastMessage: last ? (last.text || chatAttachmentLabel(last.attachment)) : '',
+      lastMessage: last ? chatMessageLabel(last) : '',
       lastAt: last ? last.at : null,
       lastAuthor: last ? (last.from === 'me' ? '나' : last.authorName) : '',
       speakers: speakers.size
@@ -12573,8 +12649,8 @@ class Store {
     if (!this.isGroupJoined(groupId)) return { ok: false, reason: 'not_member' };
     const body = String(text == null ? '' : text).trim().slice(0, 1000);
     /* v40.3 — 사진·파일만 보내도 된다. */
-    const attachment = normalizeChatAttachment(options && options.attachment);
-    if (!body && !attachment) return { ok: false, reason: 'empty' };
+    const attachments = normalizeChatAttachments(options);
+    if (!body && !attachments.length) return { ok: false, reason: 'empty' };
     const chat = this.ensureGroupChat(groupId);
     const me = this.currentUser;
     const pendingId = options && options.pendingId;
@@ -12585,7 +12661,7 @@ class Store {
         pending.queued = false;
         pending.at = new Date().toISOString();
         pending.text = body;
-        if (attachment) pending.attachment = attachment;
+        if (attachments.length) setMessageAttachments(pending, attachments);
         this.saveState();
         return { ok: true, message: pending, confirmed: true };
       }
@@ -12601,7 +12677,7 @@ class Store {
       text: body,
       at: new Date().toISOString()
     };
-    if (attachment) message.attachment = attachment;
+    if (attachments.length) setMessageAttachments(message, attachments);
     chat.messages.push(message);
     this.saveState();
     return { ok: true, message };
@@ -12611,8 +12687,8 @@ class Store {
   createPendingGroupChatMessage(groupId, text, options = {}) {
     if (!this.isGroupJoined(groupId)) return { ok: false, reason: 'not_member' };
     const body = String(text == null ? '' : text).trim().slice(0, 1000);
-    const attachment = normalizeChatAttachment(options && options.attachment);
-    if (!body && !attachment) return { ok: false, reason: 'empty' };
+    const attachments = normalizeChatAttachments(options);
+    if (!body && !attachments.length) return { ok: false, reason: 'empty' };
     const chat = this.ensureGroupChat(groupId);
     const me = this.currentUser;
     const message = {
@@ -12627,7 +12703,7 @@ class Store {
       at: new Date().toISOString(),
       pending: true
     };
-    if (attachment) message.attachment = attachment;
+    if (attachments.length) setMessageAttachments(message, attachments);
     chat.messages.push(message);
     this.saveState();
     return { ok: true, message };
@@ -12807,7 +12883,7 @@ class Store {
       eventId,
       count: messages.length,
       people: people.length,
-      lastMessage: last ? (last.text || chatAttachmentLabel(last.attachment)) : '',
+      lastMessage: last ? chatMessageLabel(last) : '',
       lastAt: last ? last.at : null,
       lastAuthor: last ? (last.from === 'me' ? '나' : last.authorName) : ''
     };
@@ -12849,8 +12925,8 @@ class Store {
     if (!this.canUseEventChat(eventId)) return { ok: false, reason: 'permission' };
     const body = String(text == null ? '' : text).trim().slice(0, 1000);
     /* v40.3 — 사진·파일만 보내도 된다. */
-    const attachment = normalizeChatAttachment(options && options.attachment);
-    if (!body && !attachment) return { ok: false, reason: 'empty' };
+    const attachments = normalizeChatAttachments(options);
+    if (!body && !attachments.length) return { ok: false, reason: 'empty' };
     const chat = this.ensureEventChat(eventId);
     if (!chat) return { ok: false, reason: 'not_found' };
     const me = this.currentUser;
@@ -12862,7 +12938,7 @@ class Store {
         pending.queued = false;
         pending.at = new Date().toISOString();
         pending.text = body;
-        if (attachment) pending.attachment = attachment;
+        if (attachments.length) setMessageAttachments(pending, attachments);
         this.saveState();
         return { ok: true, message: pending, confirmed: true };
       }
@@ -12880,7 +12956,7 @@ class Store {
       text: body,
       at: new Date().toISOString()
     };
-    if (attachment) message.attachment = attachment;
+    if (attachments.length) setMessageAttachments(message, attachments);
     chat.messages.push(message);
     this.saveState();
     return { ok: true, message };
@@ -12890,8 +12966,8 @@ class Store {
   createPendingEventChatMessage(eventId, text, options = {}) {
     if (!this.canUseEventChat(eventId)) return { ok: false, reason: 'permission' };
     const body = String(text == null ? '' : text).trim().slice(0, 1000);
-    const attachment = normalizeChatAttachment(options && options.attachment);
-    if (!body && !attachment) return { ok: false, reason: 'empty' };
+    const attachments = normalizeChatAttachments(options);
+    if (!body && !attachments.length) return { ok: false, reason: 'empty' };
     const chat = this.ensureEventChat(eventId);
     if (!chat) return { ok: false, reason: 'not_found' };
     const me = this.currentUser;
@@ -12909,7 +12985,7 @@ class Store {
       at: new Date().toISOString(),
       pending: true
     };
-    if (attachment) message.attachment = attachment;
+    if (attachments.length) setMessageAttachments(message, attachments);
     chat.messages.push(message);
     this.saveState();
     return { ok: true, message };

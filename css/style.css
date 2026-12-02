@@ -9805,7 +9805,13 @@ body {
   font-size: 18px;
 }
 
-.group-chat-messages .chat-bubble { max-width: 74%; }
+/* v40.4 — 짧은 말이 두 줄로 쪼개지던 진짜 원인:
+   말풍선의 `max-width: 78%` 가 **말풍선을 감싼 wrap(폭=내용물)의 78%** 로 계산돼
+   "안녕" 이 34px 로 눌리고 한 글자씩 두 줄이 됐다.
+   → 폭 제한은 wrap 이 맡고(부모 줄 폭 기준 78%), 말풍선은 wrap 안에서 자연 폭을 쓴다. */
+.group-chat-messages { gap: 8px; }   /* v40.4 — 폭 규칙은 아래 .group-chat-msg 로 옮겼다 */
+.group-chat-msg .chat-bubble-wrap { max-width: 78%; }
+.group-chat-msg .chat-bubble { max-width: 100%; }
 
 .group-chat-msg .chat-bubble-wrap {
   display: flex;
@@ -20722,7 +20728,10 @@ textarea,
    DM·모임 채팅에서 반복됐다(11/18 D3). 두 줄을 고르게 나누는 balance 로 마지막 줄을 살린다.
    · 2줄 말풍선: 마지막 줄 24px(2자) → 132px · 3줄: 4px → 118px · 높이는 그대로이거나 1줄 줄어든다.
    · 6줄을 넘는 긴 글에는 브라우저가 balance 를 적용하지 않으므로 비용이 없다. */
-.chat-bubble { text-wrap: balance; }
+/* v40.4 (41일차) — 루키 님 지적: "안녕"·"오늘 몇 시?" 같은 짧은 말이 balance 때문에
+   두 줄로 쪼개졌다. 말풍선은 **쓴 그대로** 한 줄로 흐르고, 넘칠 때만 띄어쓰기에서 접는다.
+   (긴 글의 마지막 줄 외톨이는 .chat-bubble 의 word-break: keep-all 이 이미 막는다.) */
+.chat-bubble { text-wrap: wrap; }
 
 /* ---------------------------------------- 34-11. 눌림 영역 — 스스로 잘리던 배지 (D3) */
 /* .feed-group-badge 는 overflow:hidden(말줄임)이라 34-8 이 잡아 준 ::after 44 상자가
@@ -29416,3 +29425,219 @@ button.post-detail-author::after { top: 0; transform: none; height: var(--tap); 
 
 /* v40.3 — 모임 공간 정보 줄의 버튼(78×36)도 손가락 하한 44px — 보이는 면은 그대로. */
 .ginfo-btn { min-height: var(--tap); }
+
+/* ==========================================================================
+ * v40.4 (41일차 · Sprint 41) — 채팅 사진 여러 장 · 저장 · PDF 첫 쪽
+ * --------------------------------------------------------------------------
+ *  ① 미리보기 줄: 44px 칸 하나가 '그 첨부 취소', 끝에 '더 고르기'(+)
+ *  ② 말풍선 사진 격자: 2·3·4·5장을 한 액자 안에 보기 좋게
+ *  ③ 라이트박스 '저장'(44px) · 길게 눌러 여는 저장 확인 시트
+ *  ④ 파일 카드 위 PDF 첫 쪽 그림
+ * ========================================================================== */
+
+/* ① 입력줄 위 미리보기 — 고른 것들을 한 줄로 */
+.chat-attach-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 2px 6px;
+  min-height: 18px;
+}
+.chat-attach-count {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-label);
+  color: var(--text-sub);
+  font-variant-numeric: tabular-nums;
+}
+.chat-attach-note {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-meta);
+  color: var(--text-muted);
+}
+.chat-attach-note.is-error { color: #B42318; }
+:root[data-theme="dark"] .chat-attach-note.is-error { color: #FCA5A5; }
+.chat-attach-list {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 0;
+  scrollbar-width: none;
+}
+.chat-attach-list::-webkit-scrollbar { display: none; }
+.chat-attach-cell {
+  position: relative;
+  width: var(--tap);
+  height: var(--tap);
+  min-width: var(--tap);
+  flex: 0 0 var(--tap);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--fill-subtle);
+  color: var(--text-sub);
+  display: grid;
+  place-items: center;
+}
+.chat-attach-cell.is-uploading { opacity: 0.55; }
+.chat-attach-cell.is-error { border-color: #DC7C6F; }
+.chat-attach-cell .chat-attach-img { border-radius: 0; }
+.chat-attach-cell .oo-ic { width: 20px; height: 20px; }
+.chat-attach-x {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 15px;
+  height: 15px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.62);
+  color: #FFFFFF;
+  font-size: 11px;
+  line-height: 1;
+  font-weight: 700;
+}
+.chat-attach-cell.is-error .chat-attach-x { background: #B42318; }
+.chat-attach-add {
+  width: var(--tap);
+  height: var(--tap);
+  min-width: var(--tap);
+  flex: 0 0 var(--tap);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px dashed var(--border-strong, var(--border));
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-sub);
+}
+.chat-attach-add:active { background: var(--fill-subtle); }
+
+/* ② 말풍선 사진 격자 — 226px 액자 하나 안에 */
+.chat-bubble.is-photo-grid,
+.chat-bubble.is-mixed {
+  width: 226px;
+  max-width: 100%;
+  padding: 3px;
+  background: var(--fill-subtle);
+  color: var(--text);
+}
+.chat-msg.mine .chat-bubble.is-photo-grid,
+.chat-msg.mine .chat-bubble.is-mixed { background: var(--fill-subtle); color: var(--text); }
+.chat-photo-grid {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 15px;
+}
+.chat-photo-grid .chat-photo {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 0;
+}
+.chat-photo-grid .chat-photo-img { height: 100%; max-height: none; object-fit: cover; }
+.chat-photo-grid.n-2 { grid-template-columns: 1fr 1fr; height: 112px; }
+.chat-photo-grid.n-3 { grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; height: 226px; }
+.chat-photo-grid.n-4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; height: 226px; }
+.chat-photo-grid.n-5 { grid-template-columns: 2fr 1fr 1fr; grid-template-rows: 1fr 1fr; height: 226px; }
+.chat-photo-grid.n-3 .chat-photo:first-child,
+.chat-photo-grid.n-5 .chat-photo:first-child { grid-row: span 2; }
+.chat-bubble.is-mixed .chat-file { margin-top: 4px; }
+.chat-bubble.is-photo-grid .chat-bubble-text,
+.chat-bubble.is-mixed .chat-bubble-text { margin-top: 6px; padding: 0 6px 3px; }
+
+/* ③ 라이트박스 '저장' · 저장 확인 시트 */
+.ga-lb-save {
+  flex: 0 0 auto;
+  min-height: var(--tap);
+  height: var(--tap);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #FFFFFF;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-label);
+}
+.ga-lb-save .oo-ic { width: 16px; height: 16px; }
+.ga-lb-save:active { background: rgba(255, 255, 255, 0.28); }
+
+.chat-photo-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 230;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(7, 16, 13, 0.48);
+}
+.chat-photo-sheet[hidden] { display: none; }
+.chat-photo-sheet-panel {
+  width: 100%;
+  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 14px calc(14px + env(safe-area-inset-bottom, 0px));
+  border-radius: 20px 20px 0 0;
+  background: var(--bg-elevated, var(--bg-base));
+  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.22);
+}
+.chat-photo-sheet-title {
+  margin: 0 0 2px;
+  padding-left: 4px;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-label);
+  color: var(--text-muted);
+}
+.chat-photo-sheet-btn {
+  min-height: var(--tap);
+  height: var(--tap);
+  border: 0;
+  border-radius: 14px;
+  background: var(--fill-subtle);
+  color: var(--text);
+  font-size: var(--fs-sub);
+  font-weight: var(--fw-label);
+}
+.chat-photo-sheet-btn.primary { background: var(--green-grad); color: #FFFFFF; }
+.chat-photo-sheet-btn:active { filter: brightness(0.96); }
+
+/* ④ 파일 카드 — 위에 PDF 첫 쪽 그림 */
+.chat-file { flex-direction: column; align-items: stretch; gap: 6px; }
+.chat-file-body { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.chat-file-preview {
+  display: none;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: #FFFFFF;
+}
+.chat-file-preview.is-on { display: block; }
+.chat-file-preview-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 190px;
+  object-fit: cover;
+  object-position: top center;
+  background: #FFFFFF;
+}
+
+/* v40.4 — 사진 저장 시트가 열려 있는 동안 뒤 화면은 잠근다(스크롤·당겨서 새로고침 방지) */
+body.chat-sheet-open { overflow: hidden; }
