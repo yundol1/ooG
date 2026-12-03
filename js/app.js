@@ -814,9 +814,22 @@ document.addEventListener('DOMContentLoaded', () => {
     gaLbClose: $('#ga-lb-close'),
     /* v40.4 — 라이트박스의 '저장'(44px) · 길게 눌러 열리는 저장 확인 시트 */
     gaLbSave: $('#ga-lb-save'),
+    gaLbCaption: $('#ga-lb-caption'),
     chatPhotoSheet: $('#chat-photo-sheet'),
     chatPhotoSheetSave: $('#btn-chat-photo-save'),
     chatPhotoSheetCancel: $('#btn-chat-photo-cancel'),
+    /* v40.5 — 대화방 안 사진·파일 모아 보기 */
+    chatMediaSheet: $('#chat-media-sheet'),
+    chatMediaBody: $('#chat-media-body'),
+    chatMediaTitle: $('#chat-media-title'),
+    chatMediaSub: $('#chat-media-sub'),
+    chatMediaClose: $('#btn-chat-media-close'),
+    chatMediaPhotoCount: $('#chat-media-photo-count'),
+    chatMediaFileCount: $('#chat-media-file-count'),
+    chatMediaTabPhotos: $('#chat-media-tab-photos'),
+    chatMediaTabFiles: $('#chat-media-tab-files'),
+    groupChatMediaBtn: $('#btn-group-chat-media'),
+    chatMediaBtn: $('#btn-chat-media'),
     profileUpcomingList: $('#profile-upcoming-list'),
     profileUpcomingCount: $('#profile-upcoming-count'),
     profilePastList: $('#profile-past-list'),
@@ -7148,6 +7161,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function closeGroupChat() {
     if (!el.groupChatModal || el.groupChatModal.hidden) return;
+    closeChatMediaSheet();
     clearTimeout(ui.groupChatTimer);
     ui.groupChatTimer = null;
     ui.openGroupChatId = null;
@@ -8681,7 +8695,7 @@ document.addEventListener('DOMContentLoaded', () => {
    *  · 개발자 도구(예시 데이터·초기화)는 ?dev=1 에서만 DOM 에 그린다.
    *  · 행 48px · 구분선 좌우 16px · 그룹 사이 16px · 카드 없이 (styles 34-5).
    * ======================================================================== */
-  const APP_VERSION = 'v40.4';
+  const APP_VERSION = 'v40.5';
 
   /* 지금 보고 있는 설정 화면 — 'main' | 'notif' | 'theme' */
   let settingsView = 'main';
@@ -10517,6 +10531,49 @@ document.addEventListener('DOMContentLoaded', () => {
     if (grp) openGroupProfileSetup(grp.id, { manual: true });
   });
   if (el.gaLbClose) el.gaLbClose.addEventListener('click', closeGroupAlbumLightbox);
+  /* v40.5 — 파일 카드의 PDF 쪽 그림·쪽 넘김. 그림을 누르면 크게 보기, `‹ ›` 는 그 자리에서 쪽 넘김. */
+  document.addEventListener('click', (e) => {
+    const step = e.target.closest('[data-pdf-step]');
+    if (step) {
+      e.preventDefault();
+      e.stopPropagation();
+      stepChatFilePage(step.closest('[data-chat-file]'), Number(step.dataset.pdfStep) || 1);
+      return;
+    }
+    const preview = e.target.closest('.chat-file-preview.is-pdf');
+    if (preview) {
+      e.preventDefault();
+      e.stopPropagation();
+      openPdfLightbox(preview.dataset.pdfPreview || '', preview.dataset.pdfName || 'PDF',
+        Number(preview.dataset.pdfPage) || 0, Number(preview.dataset.pdfCount) || 1);
+    }
+  });
+  /* v40.5 — 모아 보기: 세 입구의 헤더 단추·탭·빈 판·Esc */
+  if (el.groupChatMediaBtn) el.groupChatMediaBtn.addEventListener('click', () => openChatMediaSheet('photos'));
+  if (el.chatMediaBtn) el.chatMediaBtn.addEventListener('click', () => openChatMediaSheet('photos'));
+  if (el.chatMediaClose) el.chatMediaClose.addEventListener('click', closeChatMediaSheet);
+  if (el.chatMediaSheet) {
+    el.chatMediaSheet.addEventListener('click', (e) => {
+      if (e.target === el.chatMediaSheet) closeChatMediaSheet();
+    });
+  }
+  if (el.chatMediaTabPhotos) el.chatMediaTabPhotos.addEventListener('click', () => setChatMediaTab('photos'));
+  if (el.chatMediaTabFiles) el.chatMediaTabFiles.addEventListener('click', () => setChatMediaTab('files'));
+  if (el.chatMediaBody) {
+    el.chatMediaBody.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-chat-media-photo]');
+      if (btn) openChatMediaPhoto(Number(btn.dataset.chatMediaPhoto) || 0);
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !chatMedia.open) return;
+    if (!el.chatMediaSheet || el.chatMediaSheet.hidden) return;
+    /* 크게 보기가 위에 떠 있으면 그 판이 먼저 닫힌다(여기서는 비켜 준다). */
+    if (isAlbumLightboxOpen()) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    closeChatMediaSheet();
+  });
   /* v40.4 — 라이트박스의 '저장'(44px). 채팅 사진과 내 모임 전용 사진을 기기에 내려받는다. */
   if (el.gaLbSave) el.gaLbSave.addEventListener('click', () => {
     const cur = albumLb.photos[albumLb.index];
@@ -14871,19 +14928,33 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>`);
       }
     }
-    files.forEach((a, i) => {
-      parts.push(`<a class="chat-file" href="${escapeHtml(a.url)}" download="${escapeHtml(a.name)}"
-               target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(a.name)} 열기">
-        <span class="chat-file-preview" data-pdf-preview="${escapeHtml(a.url)}" data-pdf-name="${escapeHtml(a.name)}" data-pdf-kind="${escapeHtml(a.mime || '')}"><!-- PDF 첫 쪽 --></span>
-        <span class="chat-file-body">
+    files.forEach((a) => {
+      /* v40.5 — PDF 는 쪽 그림 위에 `1 / N` 을 띄우고, N > 1 이면 카드 안에서 넘겨 본다.
+         그림(미리보기)은 단추, 이름·크기 줄은 내려받기 링크 — 한 상자 안에 두지만 서로 다른 동작이다. */
+      const looksPdf = /pdf/i.test(a.mime || '') || /\.pdf$/i.test(a.name || '');
+      const preview = looksPdf
+        ? `<button class="chat-file-preview is-pdf" type="button"
+                   data-pdf-preview="${escapeHtml(a.url)}" data-pdf-name="${escapeHtml(a.name)}"
+                   data-pdf-kind="${escapeHtml(a.mime || '')}" data-pdf-page="0"
+                   aria-label="${escapeHtml(a.name)} 크게 보기"><!-- PDF 쪽 그림 --></button>`
+        : `<span class="chat-file-preview" data-pdf-preview="${escapeHtml(a.url)}" data-pdf-name="${escapeHtml(a.name)}" data-pdf-kind="${escapeHtml(a.mime || '')}"><!-- PDF 첫 쪽 --></span>`;
+      parts.push(`<div class="chat-file" data-chat-file="1">
+        ${preview}
+        <div class="chat-file-pager" data-pdf-pager="1" hidden>
+          <button class="chat-file-pager-btn" type="button" data-pdf-step="-1" aria-label="이전 쪽 보기">&lsaquo;</button>
+          <span class="chat-file-page-label" data-pdf-label="1">1 / 1</span>
+          <button class="chat-file-pager-btn" type="button" data-pdf-step="1" aria-label="다음 쪽 보기">&rsaquo;</button>
+        </div>
+        <a class="chat-file-body" href="${escapeHtml(a.url)}" download="${escapeHtml(a.name)}"
+           target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(a.name)} 열기">
           <span class="chat-file-ic" aria-hidden="true">${ic('file')}</span>
           <span class="chat-file-text">
             <span class="chat-file-name">${escapeHtml(a.name)}</span>
             <span class="chat-file-size">${escapeHtml(store.chatFileSizeLabel(a.size))}</span>
           </span>
           <span class="chat-file-dl" aria-hidden="true">${ic('download')}</span>
-        </span>
-      </a>`);
+        </a>
+      </div>`);
     });
     return parts.join('');
   }
@@ -14906,19 +14977,87 @@ document.addEventListener('DOMContentLoaded', () => {
       const pdf = window.OOGPdf;
       if (!pdf || !url) { node.dataset.pdfState = 'fail'; node.classList.add('is-fail'); return; }
       node.dataset.pdfState = 'loading';
-      pdf.previewUrl(url).then((res) => {
+      pdf.previewUrl(url, Number(node.dataset.pdfPage) || 0).then((res) => {
         if (!node.isConnected) return;
-        if (!res || !res.dataUrl || res.empty) {
+        /* 빈 쪽이라도 여러 쪽이면 그린다 — 넘겨 볼 수 있다는 사실이 더 중요하다. */
+        if (!res || !res.dataUrl || (res.empty && (res.pageCount || 1) < 2)) {
           node.dataset.pdfState = 'fail';
           node.classList.add('is-fail');
           return;
         }
-        node.innerHTML = `<img class="chat-file-preview-img" src="${res.dataUrl}"
-          alt="${escapeHtml(name)} 첫 쪽 미리보기" decoding="async">`;
-        node.classList.add('is-on');
-        node.dataset.pdfState = 'done';
+        paintChatFilePreview(node, res);
       }).catch(() => { node.dataset.pdfState = 'fail'; node.classList.add('is-fail'); });
     });
+  }
+
+  /**
+   * v40.5 — 파일 카드의 한 쪽을 칠한다. `1 / N` 배지와 쪽 넘김 줄(44px)을 함께 맞춘다.
+   *  · N = 1 이면 배지도 넘김 줄도 없다(지금까지와 같은 카드).
+   */
+  function paintChatFilePreview(node, res) {
+    const at = Math.max(0, Number(res.pageIndex) || 0);
+    const total = Math.max(1, Number(res.pageCount) || 1);
+    const name = node.dataset.pdfName || 'PDF';
+    node.dataset.pdfPage = String(at);
+    node.dataset.pdfCount = String(total);
+    node.dataset.pdfState = 'done';
+    node.classList.remove('is-fail');
+    node.classList.add('is-on');
+    node.innerHTML = `<img class="chat-file-preview-img" src="${res.dataUrl}"
+        alt="${escapeHtml(name)} ${at + 1} / ${total} 쪽 미리보기" decoding="async">
+      ${total > 1 ? `<span class="chat-file-pages">${at + 1} / ${total}</span>` : ''}`;
+    if (node.classList.contains('is-pdf')) {
+      node.setAttribute('aria-label', `${name} ${at + 1} / ${total} 쪽 크게 보기`);
+    }
+    const card = node.closest('[data-chat-file]');
+    const pager = card ? card.querySelector('[data-pdf-pager]') : null;
+    if (!pager) return;
+    pager.hidden = total < 2;
+    const label = pager.querySelector('[data-pdf-label]');
+    if (label) label.textContent = `${at + 1} / ${total}`;
+    pager.querySelectorAll('[data-pdf-step]').forEach((btn) => {
+      const dir = Number(btn.dataset.pdfStep) || 1;
+      btn.disabled = dir < 0 ? at <= 0 : at >= total - 1;
+    });
+  }
+
+  /** v40.5 — 카드의 `‹ ›` 로 쪽을 넘긴다(끝에서 멈춘다). */
+  function stepChatFilePage(card, dir) {
+    const node = card ? card.querySelector('[data-pdf-preview]') : null;
+    if (!node || !window.OOGPdf) return;
+    const total = Number(node.dataset.pdfCount) || 1;
+    const at = Math.max(0, Math.min(total - 1, (Number(node.dataset.pdfPage) || 0) + dir));
+    if (at === (Number(node.dataset.pdfPage) || 0)) return;
+    const url = node.dataset.pdfPreview || '';
+    node.dataset.pdfState = 'loading';
+    window.OOGPdf.previewUrl(url, at).then((res) => {
+      if (res && res.dataUrl) paintChatFilePreview(node, res);
+      else node.dataset.pdfState = 'done';
+    }).catch(() => { node.dataset.pdfState = 'done'; });
+  }
+
+  /**
+   * v40.5 — PDF **크게 보기** — 쪽 그림을 라이트박스에 크게 띄우고 `‹ ›` 로 넘긴다.
+   *  · 쪽 그림은 볼 때마다 그린다(20쪽 PDF 를 한 번에 다 그리지 않는다).
+   *  · 저장 버튼은 두지 않는다 — 원본 파일은 카드의 열기/내려받기로 받는다.
+   */
+  function openPdfLightbox(url, name, page, count) {
+    if (!el.gaLightbox || !url) return;
+    const total = Math.max(1, Number(count) || 1);
+    albumLb.photos = new Array(total).fill(null).map(() => ({ url: '' }));
+    albumLb.groupId = null;
+    albumLb.kind = 'pdf';
+    albumLb.pdf = { url, name: name || 'PDF' };
+    albumLb.canSave = false;
+    albumLb.saveBase = name || 'PDF';
+    albumLb.title = name || 'PDF';
+    albumLb.index = Math.max(0, Math.min(total - 1, Number(page) || 0));
+    albumLb.returnFocus = document.activeElement;
+    el.gaLightbox.classList.toggle('over-chat', !!document.querySelector('.chat-room-overlay:not([hidden])'));
+    el.gaLightbox.hidden = false;
+    document.body.classList.add('ga-lb-open');
+    paintGroupAlbumLightbox();
+    if (el.gaLbClose) el.gaLbClose.focus();
   }
 
   /** 말풍선 — 글자·사진·파일을 한 모양으로 그린다(빈 말풍선은 만들지 않는다). */
@@ -14947,6 +15086,7 @@ document.addEventListener('DOMContentLoaded', () => {
     albumLb.photos = list.slice();
     albumLb.groupId = null;
     albumLb.kind = 'chat';
+    albumLb.pdf = null;
     albumLb.canSave = true;
     albumLb.saveBase = (list[Math.max(0, Math.min(list.length - 1, Number.isInteger(at) ? at : 0))] || {}).name || '사진';
     albumLb.title = list.length > 1 ? `사진 ${list.length}장` : '사진';
@@ -14969,6 +15109,135 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   /** 고른 사진을 기기에 저장한다 — 받아서 blob 으로(안 되면 새 창에서 길게 눌러 저장). */
+  /* ==========================================================================
+   * v40.5 (42일차 · Sprint 42) — 대화방 안 **사진·파일 모아 보기**
+   * ------------------------------------------------------------------------
+   *  단체방 · 일정 단톡방 · 1:1 ¼ 입구가 같은 시트를 쓴다. 헤더의 44×44 '모아 보기'를 누르면
+   *   · 사진 탭 — 3열 격자(누르면 그 사진부터 라이트박스 넘김 · 저장)
+   *   · 파일 탭 — 파일 목록(PDF 는 1쪽 썸네일·쪽 수·열기)
+   *  · 빈 상태는 두 줄(무엇이 없는지 · 어떻게 모이는지).
+   *  · 읽는 자료는 `store.getChatMedia(scope)` 한 곳 — 세 입구가 같은 모양.
+   * ====================================================================== */
+  const chatMedia = { open: false, tab: 'photos', scope: null, data: { photos: [], files: [] } };
+
+  function chatMediaScope() {
+    if (ui.openEventChatId) return { eventId: ui.openEventChatId };
+    if (ui.openGroupChatId) return { groupId: ui.openGroupChatId };
+    if (ui.openRoomId) return { roomId: ui.openRoomId };
+    return null;
+  }
+
+  function chatMediaRoomName() {
+    if (ui.openEventChatId) {
+      const ev = store.getGroupEvent(ui.openEventChatId);
+      return ev ? ev.title : '일정 단톡방';
+    }
+    if (ui.openGroupChatId) {
+      const grp = store.getGroup(ui.openGroupChatId);
+      return grp ? `${grp.name} · 단체방` : '모임 단톡방';
+    }
+    if (ui.openRoomId) {
+      const room = store.getChatRoom(ui.openRoomId);
+      return room ? room.partnerName : '1:1 대화';
+    }
+    return '대화방';
+  }
+
+  function openChatMediaSheet(tab) {
+    if (!el.chatMediaSheet) return;
+    const scope = chatMediaScope();
+    if (!scope) { showToast('대화방 안에서만 모아 볼 수 있어요', 'warning'); return; }
+    chatMedia.open = true;
+    chatMedia.scope = scope;
+    chatMedia.tab = tab === 'files' ? 'files' : 'photos';
+    chatMedia.data = store.getChatMedia(scope);
+    el.chatMediaSheet.hidden = false;
+    document.body.classList.add('chat-media-open');
+    renderChatMediaSheet();
+    if (el.chatMediaClose) el.chatMediaClose.focus();
+  }
+
+  function closeChatMediaSheet() {
+    if (!el.chatMediaSheet || el.chatMediaSheet.hidden) return;
+    el.chatMediaSheet.hidden = true;
+    chatMedia.open = false;
+    chatMedia.scope = null;
+    chatMedia.data = { photos: [], files: [] };
+    document.body.classList.remove('chat-media-open');
+  }
+
+  function setChatMediaTab(tab) {
+    chatMedia.tab = tab === 'files' ? 'files' : 'photos';
+    renderChatMediaSheet();
+  }
+
+  function renderChatMediaSheet() {
+    const node = el.chatMediaBody;
+    if (!node) return;
+    const data = chatMedia.data || { photos: [], files: [] };
+    const photos = data.photos || [];
+    const files = data.files || [];
+    const isFiles = chatMedia.tab === 'files';
+    if (el.chatMediaTitle) el.chatMediaTitle.textContent = chatMediaRoomName();
+    if (el.chatMediaSub) {
+      el.chatMediaSub.textContent = chatMedia.open
+        ? `사진 ${photos.length}장 · 파일 ${files.length}개`
+        : '사진과 파일을 한곳에서';
+    }
+    if (el.chatMediaPhotoCount) el.chatMediaPhotoCount.textContent = String(photos.length);
+    if (el.chatMediaFileCount) el.chatMediaFileCount.textContent = String(files.length);
+    const paintTab = (btn, on, id) => {
+      if (!btn) return;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+      btn.setAttribute('id', id);
+    };
+    paintTab(el.chatMediaTabPhotos, !isFiles, 'chat-media-tab-photos');
+    paintTab(el.chatMediaTabFiles, isFiles, 'chat-media-tab-files');
+    if (!chatMedia.open) { node.innerHTML = ''; return; }
+    if (isFiles) {
+      node.innerHTML = files.length
+        ? `<div class="chat-media-files">${files.map((f, i) => {
+          const looksPdf = /pdf/i.test(f.mime || '') || /\.pdf$/i.test(f.name || '');
+          return `<div class="chat-media-file">
+            ${looksPdf
+              ? `<span class="chat-media-file-thumb" data-pdf-preview="${escapeHtml(f.url)}" data-pdf-name="${escapeHtml(f.name)}" data-pdf-kind="${escapeHtml(f.mime || '')}"><!-- PDF 쪽 --></span>`
+              : `<span class="chat-media-file-ic" aria-hidden="true">${ic('file')}</span>`}
+            <a class="chat-media-file-body" href="${escapeHtml(f.url)}" download="${escapeHtml(f.name)}"
+               target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(f.name)} 열기">
+              <span class="chat-media-file-name">${escapeHtml(f.name)}</span>
+              <span class="chat-media-file-meta">${escapeHtml(store.chatFileSizeLabel(f.size))}${f.authorName ? ` · ${escapeHtml(f.authorName)}` : ''}</span>
+            </a>
+            <span class="chat-media-file-dl" aria-hidden="true">${ic('download')}</span>
+          </div>`;
+        }).join('')}</div>`
+        : `<div class="chat-media-empty">
+            <p class="chat-media-empty-title">아직 주고받은 파일이 없어요</p>
+            <p class="chat-media-empty-sub">대화방에서 PDF·문서를 보내면 여기에 모여요.</p>
+          </div>`;
+      hydrateChatFilePreviews(node);
+      return;
+    }
+    node.innerHTML = photos.length
+      ? `<div class="chat-media-grid" role="list">${photos.map((p, i) => `
+          <button class="chat-media-photo" type="button" role="listitem" data-chat-media-photo="${i}"
+                  aria-label="사진 ${i + 1} / ${photos.length} 크게 보기 · ${escapeHtml(p.authorName || '')}">
+            <img class="chat-media-photo-img" src="${escapeHtml(p.url)}" alt="" loading="lazy" decoding="async">
+          </button>`).join('')}</div>`
+      : `<div class="chat-media-empty">
+          <p class="chat-media-empty-title">아직 주고받은 사진이 없어요</p>
+          <p class="chat-media-empty-sub">대화방에서 사진을 보내면 여기에 모여요.</p>
+        </div>`;
+  }
+
+  /** 모아 보기의 사진 하나 → 그 사진부터 라이트박스 넘김(저장은 채팅 사진처럼 가능). */
+  function openChatMediaPhoto(index) {
+    const list = ((chatMedia.data || {}).photos || []).map((p) => ({ url: p.url, name: p.name || '사진' }));
+    if (!list.length) return;
+    const at = Math.max(0, Math.min(list.length - 1, Number(index) || 0));
+    openChatPhotoLightbox(list, at);
+  }
+
   function chatPhotoSaveName(name, index) {
     const base = String(name || '사진').replace(/\.[A-Za-z0-9]{1,6}$/, '').trim() || '사진';
     return `${base}${index != null ? `-${index + 1}` : ''}.jpg`;
@@ -15146,6 +15415,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function closeChatRoom() {
     if (!el.chatRoomModal || el.chatRoomModal.hidden) return;
+    closeChatMediaSheet();
     ui.openRoomId = null;
     /* 예약된 답장은 지우지 않는다 — 화면을 닫아도 답장은 도착하고,
        그 순간이 바로 푸시 알림이 필요한 순간이다 (Sprint 4.5). */
@@ -20084,7 +20354,7 @@ document.addEventListener('DOMContentLoaded', () => {
    *   · 누르면 풀스크린 라이트박스 — 좌우 넘김(손가락·화살표)·점 표시·닫기 44px.
    *   · 미가입자가 보는 모임 소개 카드의 멤버 잠금 규칙(v40.0)은 건드리지 않는다.
    * ====================================================================== */
-  const albumLb = { photos: [], index: 0, title: '', groupId: null, kind: 'album', canSave: false, saveBase: '' };
+  const albumLb = { photos: [], index: 0, title: '', groupId: null, kind: 'album', canSave: false, saveBase: '', pdf: null };
 
   /** 그 멤버의 모임 전용 사진 썸네일 줄(2장 이상일 때만 HTML 을 돌려준다). */
   function groupAlbumThumbsHTML(groupId, memberId, name) {
@@ -20124,9 +20394,23 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!el.gaLightbox) return;
     const total = albumLb.photos.length;
     const cur = albumLb.photos[albumLb.index] || { url: '' };
+    const isPdf = albumLb.kind === 'pdf';
     if (el.gaLbImg) {
-      el.gaLbImg.src = cur.url;
-      el.gaLbImg.alt = `${albumLb.title} 사진 ${albumLb.index + 1} / ${total}`;
+      if (isPdf) {
+        /* v40.5 — PDF 는 그 쪽을 그려서 넣는다(아직이면 아래가 채운다). */
+        el.gaLbImg.removeAttribute('src');
+        el.gaLbImg.alt = `${albumLb.title} ${albumLb.index + 1} / ${total} 쪽`;
+        paintPdfLightboxPage();
+      } else {
+        el.gaLbImg.src = cur.url;
+        el.gaLbImg.alt = `${albumLb.title} 사진 ${albumLb.index + 1} / ${total}`;
+      }
+    }
+    /* v40.5 — 사진별 한 줄 설명(모임 전용 앨범). 없으면 자리도 남기지 않는다. */
+    if (el.gaLbCaption) {
+      const text = String((cur && cur.caption) || '').trim();
+      el.gaLbCaption.textContent = text;
+      el.gaLbCaption.hidden = !text || isPdf;
     }
     if (el.gaLbTitle) el.gaLbTitle.textContent = albumLb.title || '모임 사진';
     if (el.gaLbCount) el.gaLbCount.textContent = `${albumLb.index + 1} / ${total}`;
@@ -20156,6 +20440,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const grp = store.getGroup(groupId);
     albumLb.photos = photos.slice();
     albumLb.groupId = groupId;
+    albumLb.kind = 'album';
+    albumLb.pdf = null;
     /* v40.4 — '모임 전용 프로필 앨범' 대신 그 모임의 이름. 누구 사진인지는 이름으로 구분한다. */
     albumLb.title = grp ? (memberId ? `${grp.name} · ${name || '멤버'}` : grp.name) : (name || '모임 사진');
     albumLb.saveBase = `${grp ? grp.name : '모임'}${memberId ? ` ${name || '멤버'}` : ''}`;
@@ -20176,6 +20462,8 @@ document.addEventListener('DOMContentLoaded', () => {
     document.body.classList.remove('ga-lb-open');
     albumLb.photos = [];
     albumLb.index = 0;
+    albumLb.kind = 'album';
+    albumLb.pdf = null;
     if (albumLb.returnFocus && albumLb.returnFocus.focus) {
       try { albumLb.returnFocus.focus(); } catch (e) { /* 포커스 복귀는 실패해도 된다 */ }
     }
@@ -20183,6 +20471,23 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   /** 좌우 넘김(끝에서 멈춘다 — 처음으로 돌지 않는다). */
+  /** v40.5 — PDF 라이트박스의 그 쪽을 그려 넣는다(늦게 끝나도 지금 쪽만 칠한다). */
+  async function paintPdfLightboxPage() {
+    const p = albumLb.pdf;
+    if (!p || !el.gaLbImg || !window.OOGPdf) return;
+    const at = albumLb.index;
+    const total = albumLb.photos.length;
+    el.gaLbImg.classList.add('is-loading');
+    const res = await window.OOGPdf.previewUrl(p.url, at).catch(() => null);
+    el.gaLbImg.classList.remove('is-loading');
+    if (albumLb.kind !== 'pdf' || !albumLb.pdf || albumLb.index !== at) return;
+    if (!el.gaLightbox || el.gaLightbox.hidden) return;
+    if (res && res.dataUrl) {
+      el.gaLbImg.src = res.dataUrl;
+      el.gaLbImg.alt = `${p.name} ${at + 1} / ${res.pageCount || total} 쪽`;
+    }
+  }
+
   function stepGroupAlbum(delta) {
     const total = albumLb.photos.length;
     if (total < 2) return;
@@ -22305,12 +22610,15 @@ document.addEventListener('DOMContentLoaded', () => {
         <span class="gp-photo-badge">${i === 0 ? '대표' : i + 1}</span>
         <span class="gp-photo-acts">
           <button class="gp-photo-btn" type="button" data-gp-photo-move="${i}" data-gp-dir="-1"
-                  aria-label="${i + 1}번째 사진 앞으로 옮기기" ${i === 0 ? 'disabled aria-disabled="true"' : ''}>‹</button>
+                  aria-label="${i + 1}번째 사진 앞으로 옮기기" ${i === 0 ? 'disabled aria-disabled="true"' : ''}>&lsaquo;</button>
           <button class="gp-photo-btn" type="button" data-gp-photo-move="${i}" data-gp-dir="1"
-                  aria-label="${i + 1}번째 사진 뒤로 옮기기" ${i === photos.length - 1 ? 'disabled aria-disabled="true"' : ''}>›</button>
+                  aria-label="${i + 1}번째 사진 뒤로 옮기기" ${i === photos.length - 1 ? 'disabled aria-disabled="true"' : ''}>&rsaquo;</button>
           <button class="gp-photo-btn is-danger" type="button" data-gp-photo-remove="${i}"
                   aria-label="${i + 1}번째 사진 빼기">&times;</button>
         </span>
+        <input class="gp-photo-caption" type="text" maxlength="40" value="${escapeHtml(p.caption || '')}"
+               data-gp-photo-caption="${i}" placeholder="한 줄 설명 (선택)"
+               aria-label="${i + 1}번째 사진 한 줄 설명" autocomplete="off">
       </div>`).join('');
     const add = photos.length < GP_PHOTO_MAX ? `
       <button class="gp-photo-add" id="gp-photo-add" type="button" aria-label="사진 더 담기">
@@ -22565,6 +22873,19 @@ document.addEventListener('DOMContentLoaded', () => {
       renderGroupProfileModal();
       showToast('사진을 뺐어요 · 저장하면 반영돼요', 'info');
     }
+  });
+
+  /* v40.5 — 사진별 한 줄 설명은 입력하는 동안 목록을 다시 그리지 않는다(커서·포커스가 날아간다).
+     모델(`ui.gp.photos[i].caption`)만 고치고, 저장할 때 함께 넘긴다. */
+  document.addEventListener('input', (e) => {
+    const input = e.target.closest('[data-gp-photo-caption]');
+    if (!input) return;
+    const i = Number(input.dataset.gpPhotoCaption);
+    const photos = gpPhotos();
+    if (!photos[i]) return;
+    const text = String(input.value || '').slice(0, 40);
+    if (text.trim()) photos[i].caption = text.trim();
+    else delete photos[i].caption;
   });
 
   $('#gp-photo-input') && $('#gp-photo-input').addEventListener('change', (e) => {
@@ -23279,10 +23600,12 @@ document.addEventListener('DOMContentLoaded', () => {
   /* 디버그용(개발 편의): 콘솔에서 oog.ui 로 현재 화면 상태 확인 가능 */
   window.oog = {
     store, ui, switchTab, openComposer, openGroupDetail, openPersonDetail,
+    appVersion: APP_VERSION,
     /* v38.0 — 가입 신청 진입(중복 신청 안내 검증용 · 신청서 시트를 여는 같은 함수) */
     openGroupApply: (groupId) => openApplyModal(groupId),
     renderFeed, renderExplore, openPostDetail, openChatRoom, openExploreCompose,
     openProfileEdit, openGroupCreate, togglePostLike, quickLike, undoLike,
+    closeChatRoom,
     /* Sprint 4.5 */
     openNotificationCenter, requestPushPermission, sendTestPush, deliverNotification,
     openApplyModal, submitApplication, showPushBanner,
@@ -23400,6 +23723,89 @@ document.addEventListener('DOMContentLoaded', () => {
     getChatPhotoSets: () => Object.keys(ui.chatPhotoSets || {}).map((k) => ({ id: k, n: (ui.chatPhotoSets[k] || []).length })),
     hydrateChatFilePreviews,
     chatPhotoOut: CHAT_PHOTO_OUT,
+    /* v40.5 — 모아 보기(방 안 갤러리·파일함) · PDF 쪽 넘김·크게 보기 */
+    openChatMedia: (tab) => openChatMediaSheet(tab),
+    closeChatMedia: closeChatMediaSheet,
+    setChatMediaTab: (tab) => setChatMediaTab(tab),
+    openChatMediaPhoto: (i) => openChatMediaPhoto(i),
+    getChatMediaState: () => ({
+      open: !!(el.chatMediaSheet && !el.chatMediaSheet.hidden),
+      tab: chatMedia.tab,
+      scope: chatMedia.scope,
+      title: el.chatMediaTitle ? el.chatMediaTitle.textContent : '',
+      photoCount: (chatMedia.data.photos || []).length,
+      fileCount: (chatMedia.data.files || []).length,
+      photoLabel: el.chatMediaPhotoCount ? el.chatMediaPhotoCount.textContent : '',
+      fileLabel: el.chatMediaFileCount ? el.chatMediaFileCount.textContent : '',
+      grid: el.chatMediaBody ? el.chatMediaBody.querySelectorAll('.chat-media-photo').length : 0,
+      rows: el.chatMediaBody ? el.chatMediaBody.querySelectorAll('.chat-media-file').length : 0,
+      emptyTitle: el.chatMediaBody ? ((el.chatMediaBody.querySelector('.chat-media-empty-title') || {}).textContent || '') : '',
+      tabs: [el.chatMediaTabPhotos, el.chatMediaTabFiles].map((n) => ({
+        id: n ? n.id : '', text: n ? n.textContent.replace(/\s+/g, ' ').trim() : '',
+        on: !!(n && n.classList.contains('active')),
+        selected: n ? n.getAttribute('aria-selected') : null,
+        w: n ? Math.round(n.getBoundingClientRect().width) : 0,
+        h: n ? Math.round(n.getBoundingClientRect().height) : 0
+      })),
+      photoBox: (() => {
+        const n = el.chatMediaBody && el.chatMediaBody.querySelector('.chat-media-photo');
+        if (!n) return null;
+        const r = n.getBoundingClientRect();
+        return { w: Math.round(r.width), h: Math.round(r.height) };
+      })()
+    }),
+    /** 파일 카드 한 장의 상태 — `1 / N` 배지·쪽 넘김 줄·누를 수 있는 단추 크기. */
+    getChatFileCardState: (index) => {
+      const cards = [...document.querySelectorAll('[data-chat-file]')];
+      const card = cards[Number(index) || 0];
+      if (!card) return null;
+      const prev = card.querySelector('[data-pdf-preview]');
+      const badge = card.querySelector('.chat-file-pages');
+      const pager = card.querySelector('[data-pdf-pager]');
+      const btns = [...card.querySelectorAll('[data-pdf-step]')].map((n) => {
+        const r = n.getBoundingClientRect();
+        return { w: Math.round(r.width), h: Math.round(r.height), disabled: n.disabled };
+      });
+      const img = card.querySelector('.chat-file-preview-img');
+      return {
+        page: prev ? Number(prev.dataset.pdfPage) || 0 : 0,
+        count: prev ? Number(prev.dataset.pdfCount) || 0 : 0,
+        state: prev ? prev.dataset.pdfState : '',
+        badge: badge ? badge.textContent : '',
+        pagerHidden: pager ? pager.hidden : null,
+        label: card.querySelector('[data-pdf-label]') ? card.querySelector('[data-pdf-label]').textContent : '',
+        buttons: btns,
+        hasImg: !!img, imgLen: img ? String(img.getAttribute('src') || '').length : 0,
+        isPdfButton: !!(prev && prev.classList.contains('is-pdf'))
+      };
+    },
+    stepChatFilePage: (index, dir) => {
+      const cards = [...document.querySelectorAll('[data-chat-file]')];
+      const card = cards[Number(index) || 0];
+      if (card) stepChatFilePage(card, Number(dir) || 1);
+    },
+    openPdfLightbox: (url, name, page, count) => openPdfLightbox(url, name, page, count),
+    getPdfLightboxState: () => ({
+      open: isAlbumLightboxOpen(),
+      kind: albumLb.kind,
+      index: albumLb.index,
+      total: albumLb.photos.length,
+      countLabel: el.gaLbCount ? el.gaLbCount.textContent : '',
+      title: el.gaLbTitle ? el.gaLbTitle.textContent : '',
+      imgLen: el.gaLbImg ? String(el.gaLbImg.getAttribute('src') || '').length : 0,
+      saveHidden: el.gaLbSave ? el.gaLbSave.hidden : null
+    }),
+    /* v40.5 — 모임 앨범 사진별 설명(저장·라이트박스 확인) */
+    setGroupProfileCaption: (i, text) => {
+      if (!ui.gp || !ui.gp.groupId) return { ok: false, reason: 'no_modal' };
+      const photos = gpPhotos();
+      const at = Number(i);
+      if (!photos[at]) return { ok: false, reason: 'index' };
+      const value = String(text || '').slice(0, 40);
+      if (value.trim()) photos[at].caption = value.trim(); else delete photos[at].caption;
+      renderGroupProfileModal();
+      return { ok: true, caption: value.trim() };
+    },
     /* Sprint 15 — 공지 · 일정 상세 · 운영진 · 모임 내 1:1 · 돋보기 · 내 피드 */
     openNoticeSheet, renderNoticeSheet, openEventDetail, renderEventDetail,
     /* v36.1 (#23461) — 일정 단톡방 · 게스트 전용 화면 */
@@ -23428,11 +23834,17 @@ document.addEventListener('DOMContentLoaded', () => {
     getGroupProfileState: (gid) => ({
       open: !!(document.getElementById('group-profile-modal') || {}).classList?.contains('active'),
       groupId: ui.gp.groupId, photoUrl: ui.gp.photoUrl, photoPath: ui.gp.photoPath || null,
-      photos: gpPhotos().map((p) => ({ url: p.url, path: p.path || null })),
+      photos: gpPhotos().map((p) => ({ url: p.url, path: p.path || null, caption: p.caption || '' })),
       photoCount: gpPhotos().length,
       nickname: ui.gp.nickname, uploading: gpUploadingCount() > 0,
       note: (gpNode('gp-upload-note') || {}).textContent || '',
-      profile: gid ? store.getGroupProfile(gid) : null
+      profile: gid ? store.getGroupProfile(gid) : null,
+      captions: gpPhotos().length
+        ? [...document.querySelectorAll('[data-gp-photo-caption]')].map((n) => ({
+          index: Number(n.dataset.gpPhotoCaption), value: n.value,
+          w: Math.round(n.getBoundingClientRect().width), h: Math.round(n.getBoundingClientRect().height)
+        }))
+        : []
     }),
     /* v40.2 — 모임 전용 앨범(사진 2~4장) 보기 */
     openGroupAlbum: (gid, mid, idx) => openGroupAlbumLightbox(gid, mid, idx),

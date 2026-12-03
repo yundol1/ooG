@@ -1,29 +1,36 @@
 /* ==========================================================================
- * ooG v40.4 — PDF 첫 쪽 미리보기 (경량 · 외부 라이브러리 없음)
+ * ooG v40.5 — PDF 미리보기 (경량 · 외부 라이브러리 없음) · 여러 쪽 지원
  * --------------------------------------------------------------------------
- *  채팅에 붙은 PDF 파일 카드 위에 **첫 쪽(1페이지) 그림**을 그린다.
+ *  채팅에 붙은 PDF 파일 카드 위에 **쪽 그림**을 그리고, 여러 쪽이면 넘겨 본다.
  *
  *  왜 직접 그리나
- *   · 단일 파일 번들(`ooG_v40_4.html`)은 **바깥 참조 0건**이어야 한다(file:// 에서도 열린다).
+ *   · 단일 파일 번들(`ooG_v40_5.html`)은 **바깥 참조 0건**이어야 한다(file:// 에서도 열린다).
  *     그래서 CDN 의 PDF 뷰어 라이브러리를 불러오지 않는다.
  *   · 브라우저가 PDF 를 보여 주는 창(내장 뷰어)은 그림으로 떠 올릴 수 없다(플러그인).
  *
  *  무엇을 그리나 (PDF 안에서 흔히 쓰는 만큼만)
- *   · 페이지 상자(MediaBox)와 내용 스트림(FlateDecode·ASCIIHexDecode) 읽기
+ *   · 쪽 트리(/Catalog → /Pages → /Kids)를 순서대로 걸어 **전체 쪽 수**를 센다
+ *   · 페이지 상자(MediaBox)와 내용 스트림(FlateDecode·ASCIIHexDecode·ASCII85Decode) 읽기
  *   · 선·네모·곡선(f/s/S/B) · 색(rg/RG/g/G/k/K) · 선 굵기(w) · 변환(q/Q/cm)
- *   · 글자(BT/ET · Tf · Td/TD/Tm/T* · Tj/TJ/'/") — 글꼴 파일을 뜯지 않고 기본 글꼴로 그린다
- *   · 그림(XObject /Image · DCTDecode(JPEG) · FlateDecode 8bit RGB/Gray)
+ *   · 글자(BT/ET · Tf · Td/TD/Tm/T* · Tj/TJ/'/\") — 글꼴 파일을 뜯지 않고 기본 글꼴로 그린다
+ *   · 그림(XObject /Image · DCTDecode(JPEG) · FlateDecode 8bit RGB/Gray/CMYK)
+ *   · **Form XObject**(/Subtype /Form)를 **재귀**로 펼친다 — /Matrix 변환·자체 /Resources·
+ *     안에 든 그림 XObject·또 다른 Form 까지(깊이 8까지). 스캔 PDF(한 장 그림을 Form 으로 감싼 것)와
+ *     겹친 도형 PDF 가 첫 쪽/각 쪽에 그려진다.
  *   · 그 밖의 암호화·특수 필터·이상한 구조는 **조용히 null** — 화면은 PDF 배지로 남는다.
  *
  *  쓰는 법
- *     OOGPdf.previewFirstPage(bytes) -> Promise<{ dataUrl, width, height } | null>
- *     OOGPdf.previewUrl(url)         -> Promise<{ dataUrl, width, height } | null>  (같은 주소는 한 번만)
+ *     OOGPdf.previewFirstPage(bytes, pageIndex?) -> Promise<{ dataUrl, width, height, pageIndex, pageCount } | null>
+ *     OOGPdf.previewUrl(url, pageIndex?)         -> Promise<같은 결과 | null>  (주소+쪽별 캐시 · 원본은 한 번만 받는다)
  * ========================================================================== */
 (function () {
   'use strict';
 
   const PAGE_W = 620;                 /* 그리는 그림의 가로(px) — 카드에서 2배쯤 선명 */
-  const urlCache = new Map();         /* 주소 → 결과(또는 null) */
+  const MAX_FORM_DEPTH = 8;           /* Form XObject 재귀 깊이 상한 */
+  const docCache = new Map();         /* 주소 → Promise<문서(파싱 결과) | null> */
+  const pageCache = new Map();        /* `주소|쪽` → Promise<그림 | null> */
+  const bytesCache = new Map();       /* 바이트 → 문서(검사용 previewFirstPage 캐시) */
 
   function latin1(bytes) {
     let out = '';
@@ -159,7 +166,7 @@
       } else if (name === 'ASCII85Decode' || name === 'A85') {
         data = ascii85(data);
       } else if (name === 'DCTDecode' || name === 'DCT') {
-        /* JPEG 그대로 — 그림 그리는 쪽(drawXObject)이 Image 로 읽는다. */
+        /* JPEG 그대로 — 그림 그리는 쪽(drawImage)이 Image 로 읽는다. */
         if (filters.length === 1) return data;
       } else {
         return null;                     /* LZW·RunLength·Crypt 등은 그리지 않는다 */
@@ -207,12 +214,34 @@
     return 0;
   }
 
-  function firstPage(objs) {
-    const pages = [];
-    objs.forEach((o) => {
-      if (/\/Type\s*\/Page(?![s\w])/.test(o.dict)) pages.push(o);
-    });
-    return pages[0] || null;
+  function isPage(dict) {
+    return /\/Type\s*\/Page(?![s\w])/.test(dict || '');
+  }
+
+  /**
+   * 쪽을 **문서 순서**대로 모은다 — /Catalog → /Pages → /Kids 트리를 걸어 내려간다.
+   *  종전에는 객체 번호 순으로 첫 쪽을 골라, 쪽 객체가 뒤섞인 PDF(크롬 인쇄·ObjStm)에서
+   *  순서가 틀릴 수 있었다. 트리를 못 찾으면 객체 번호 순으로 물러난다.
+   */
+  function collectPages(objs) {
+    const out = [];
+    const seen = new Set();
+    const walk = (ref, depth) => {
+      if (depth > 12 || !Number.isFinite(ref) || seen.has(ref) || !objs.has(ref)) return;
+      seen.add(ref);
+      const d = objs.get(ref).dict || '';
+      if (isPage(d)) { out.push(objs.get(ref)); return; }
+      const kids = /\/Kids\s*\[([^\]]*)\]/.exec(d);
+      if (kids) {
+        const refs = (kids[1].match(/(\d+)\s+0\s+R/g) || []).map((s) => Number(s.split(/\s+/)[0]));
+        refs.forEach((r) => walk(r, depth + 1));
+      }
+    };
+    const cat = [...objs.values()].find((o) => /\/Type\s*\/Catalog/.test(o.dict || ''));
+    const root = cat ? refOf(cat.dict, 'Pages') : null;
+    if (root) walk(root, 0);
+    if (out.length) return out;
+    return [...objs.values()].filter((o) => isPage(o.dict)).sort((a, b) => a.num - b.num);
   }
 
   function mediaBoxOf(dict, objs) {
@@ -230,9 +259,39 @@
     return [0, 0, 595, 842];             /* A4 기본 */
   }
 
+  /** /Resources — 쪽에 없으면 부모(/Pages)에서 물려받는다. */
+  function resourcesDictOf(dict, objs) {
+    let d = dict;
+    for (let depth = 0; depth < 4; depth += 1) {
+      const ref = refOf(d, 'Resources');
+      if (ref && objs.has(ref)) return objs.get(ref).dict;
+      const inline = /\/Resources\s*<<[\s\S]*>>/.exec(d || '');
+      if (inline) return dictAfter(d, inline.index + inline[0].indexOf('<<'));
+      const parent = refOf(d, 'Parent');
+      if (!parent || !objs.has(parent)) break;
+      d = objs.get(parent).dict;
+    }
+    return '';
+  }
+
+  /** XObject 이름 → 객체 번호 (그 사전의 /XObject). */
+  function xobjectMapOf(resDict) {
+    const map = new Map();
+    const xo = /\/XObject\s*(?:(\d+)\s+0\s+R|<<)/.exec(resDict || '');
+    if (!xo) return map;
+    let block = '';
+    if (xo[0].endsWith('<<')) block = dictAfter(resDict, xo.index + xo[0].length - 2);
+    else if (xo[1]) block = xo[1];       /* 참조면 번호만 — 부르는 쪽이 사전을 푼다 */
+    /* 이름에는 점이 들어간다(FormXob.a79…) — 글자·숫자·._+- 를 받는다. */
+    const re = /\/([A-Za-z0-9_.+-]+)\s+(\d+)\s+0\s+R/g;
+    let m;
+    while ((m = re.exec(block))) map.set(m[1], Number(m[2]));
+    return map;
+  }
+
   /* ---------------- 내용 스트림 해석 ---------------- */
   const NUM = /^[-+]?(?:\d+\.?\d*|\.\d+)$/;
-  const TOKEN = /\s*(\/[^\s\/\[\]<>(){}]+|<<|>>|\[|\]|\((?:\\.|[^\\()])*\)|<[0-9A-Fa-f\s]*>|[-+]?(?:\d+\.?\d*|\.\d+)|[A-Za-z'"*][A-Za-z0-9'"*]*)/g;
+  const TOKEN = /\s*(\/[^\s\/\[\]<>(){}]+|<<|>>|\[|\]|\((?:\\\\.|[^\\\\()])*\)|<[0-9A-Fa-f\s]*>|[-+]?(?:\d+\.?\d*|\.\d+)|[A-Za-z'"*][A-Za-z0-9'"*]*)/g;
 
   function tokenize(src) {
     const out = [];
@@ -277,11 +336,30 @@
 
   const IDENT = [1, 0, 0, 1, 0, 0];
 
+  /** `/Matrix [a b c d e f]` — 없으면 단위 행렬. */
+  function matrixOf(dict) {
+    const m = /\/Matrix\s*\[\s*([-\d.\s]+)\]/.exec(dict || '');
+    if (!m) return IDENT.slice();
+    const n = m[1].trim().split(/\s+/).map(Number);
+    return n.length === 6 && n.every((v) => Number.isFinite(v)) ? n : IDENT.slice();
+  }
+
+  function blobToImage(blob) {
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
+      img.src = url;
+    });
+  }
+
   /* ---------------- 그리기 ---------------- */
-  async function renderPage(bytes) {
-    const { objs } = parseObjects(bytes);
-    await expandObjectStreams(objs);
-    const page = firstPage(objs);
+  async function renderPage(doc, pageIndex) {
+    const objs = doc.objs;
+    const pages = doc.pages;
+    const index = Math.max(0, Math.min(pages.length - 1, Number(pageIndex) || 0));
+    const page = pages[index];
     if (!page) return null;
     const mb = mediaBoxOf(page.dict, objs);
     const pw = Math.abs(mb[2] - mb[0]) || 595;
@@ -316,28 +394,6 @@
     for (const r of contentsRefs) {
       const data = await streamBytes(objs.get(r));
       if (data) source += latin1(data) + '\n';
-    }
-    if (!source.trim()) return { canvas, width: PAGE_W, height: H, empty: true };
-
-    /* 그림 자원 이름 → 객체 번호 */
-    const xobjects = new Map();
-    let resDict = '';
-    const resRef = refOf(page.dict, 'Resources');
-    if (resRef && objs.has(resRef)) resDict = objs.get(resRef).dict;
-    else {
-      const m = /\/Resources\s*(<<[\s\S]*?>>)/.exec(page.dict);
-      if (m) resDict = m[1];
-    }
-    const xo = /\/XObject\s*(?:(\d+)\s+0\s+R|<<)/.exec(resDict);
-    if (xo) {
-      /* 자원 사전은 겹쳐 있다(/Font << >> /XObject << >>) — 첫 >> 에서 끊지 말고 짝을 세어 읽는다. */
-      let block = xo[2] || '';
-      if (!block && xo[0].endsWith('<<')) block = dictAfter(resDict, xo.index + xo[0].length - 2);
-      if (!block && xo[1] && objs.has(Number(xo[1]))) block = objs.get(Number(xo[1])).dict;
-      /* 이름에는 점이 들어간다(FormXob.a79…) — 글자·숫자·._+- 를 받는다. */
-      const re = /\/([A-Za-z0-9_.+-]+)\s+(\d+)\s+0\s+R/g;
-      let m;
-      while ((m = re.exec(block))) xobjects.set(m[1], Number(m[2]));
     }
 
     const state = {
@@ -402,7 +458,7 @@
     }
 
     const num = (v, d) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
-    const colorFrom = (ops, isStroke) => {
+    const colorFrom = (ops) => {
       if (ops.length === 4) {
         const [c, m, y, k] = ops;
         const r = 255 * (1 - c) * (1 - k);
@@ -418,108 +474,108 @@
       return `rgb(${Math.round((g || 0) * 255)},${Math.round((g || 0) * 255)},${Math.round((g || 0) * 255)})`;
     };
 
-    const tokens = tokenize(source);
-    let ops = [];
-    for (let i = 0; i < tokens.length; i += 1) {
-      const tk = tokens[i];
-      if (tk.t !== 'op') { ops.push(tk); continue; }
-      const name = tk.v;
-      const nums = ops.filter((o) => o.t === 'num').map((o) => o.v);
-      switch (name) {
-        case 'q': state.stack.push({ ctm: state.ctm.slice(), fill: state.fill, stroke: state.stroke, lineWidth: state.lineWidth, font: state.font, fontSize: state.fontSize }); break;
-        case 'Q': { const s = state.stack.pop(); if (s) Object.assign(state, s); break; }
-        case 'cm': if (nums.length >= 6) state.ctm = mul(state.ctm, nums.slice(-6)); break;
-        case 'w': state.lineWidth = num(nums[0], 1); break;
-        case 'g': case 'rg': case 'k': case 'sc': case 'scn': state.fill = colorFrom(nums, false); break;
-        case 'G': case 'RG': case 'K': case 'SC': case 'SCN': state.stroke = colorFrom(nums, true); break;
-        case 're': if (nums.length >= 4) rect(nums[0], nums[1], nums[2], nums[3]); break;
-        case 'm': if (nums.length >= 2) moveTo(nums[0], nums[1]); break;
-        case 'l': if (nums.length >= 2) lineTo(nums[0], nums[1]); break;
-        case 'c': if (nums.length >= 6) curveTo(nums[0], nums[1], nums[2], nums[3], nums[4], nums[5]); break;
-        case 'v': case 'y': if (nums.length >= 4) lineTo(nums[0], nums[1]); break;
-        case 'h': if (state.startPt) { state.path.push(['l', state.startPt[0], state.startPt[1]]); } break;
-        case 'f': case 'F': case 'f*': paint(true, false); break;
-        case 'S': case 's': paint(false, true); break;
-        case 'B': case 'B*': case 'b': paint(true, true); break;
-        case 'n': newPath(); break;
-        case 'BT': state.tm = IDENT.slice(); state.tlm = IDENT.slice(); break;
-        case 'ET': break;
-        case 'Tf': {
-          const sizeIdx = nums.length ? nums[nums.length - 1] : 12;
-          state.fontSize = sizeIdx;
-          state.font = 'sans-serif';
-          break;
-        }
-        case 'TL': state.leading = num(nums[0], state.fontSize * 1.2); break;
-        case 'Td': nextLine(num(nums[0], 0), num(nums[1], 0)); break;
-        case 'TD': { const ty = num(nums[1], 0); state.leading = -ty; nextLine(num(nums[0], 0), ty); break; }
-        case 'Tm': if (nums.length >= 6) { state.tlm = nums.slice(-6); state.tm = state.tlm.slice(); } break;
-        case 'T*': nextLine(0, -state.leading); break;
-        case 'Tj': case "'": case '"': {
-          if (name !== 'Tj') nextLine(0, -state.leading);
-          const strs = ops.filter((o) => o.t === 'str');
-          if (strs.length) shown(strs[strs.length - 1].v);
-          break;
-        }
-        case 'TJ': {
-          /* [ (글자) -120 (글자) ] — 숫자는 자간(1/1000 em) */
-          let pending = '';
-          const flush = () => { if (pending) { shown(pending); pending = ''; } };
-          ops.forEach((o) => {
-            if (o.t === 'str') pending += o.v;
-            else if (o.t === 'num') {
-              flush();
-              const adv = (-o.v / 1000) * state.fontSize;
-              state.tm = mul(state.tm, [1, 0, 0, 1, adv, 0]);
-            }
-          });
-          flush();
-          break;
-        }
-        case 'Do': {
-          const who = ops.filter((o) => o.t === 'name').pop();
-          if (who) await drawXObject(who.v);
-          break;
-        }
-        default: break;
+    /**
+     * 내용 스트림 하나를 실행한다. Form XObject 는 이 함수를 자기 사전·변환으로 **다시** 부른다.
+     *  · resDict — 이 스트림의 /Resources (Form 은 자기 것, 없으면 물려받은 것)
+     *  · depth  — Form 재귀 깊이(무한 루프 방지)
+     */
+    async function runContent(src, resDict, depth) {
+      if (!src || !String(src).trim()) return;
+      const xobjects = xobjectMapOf(resDict);
+      /* /XObject 가 참조(<< 대신 N 0 R)면 그 사전에서 이름표를 푼다. */
+      if (!xobjects.size) {
+        const xref = refOf(resDict, 'XObject');
+        if (xref && objs.has(xref)) xobjectMapOf(objs.get(xref).dict).forEach((v, k) => xobjects.set(k, v));
       }
-      ops = [];
+      const tokens = tokenize(src);
+      let ops = [];
+      for (let i = 0; i < tokens.length; i += 1) {
+        const tk = tokens[i];
+        if (tk.t !== 'op') { ops.push(tk); continue; }
+        const name = tk.v;
+        const nums = ops.filter((o) => o.t === 'num').map((o) => o.v);
+        switch (name) {
+          case 'q': state.stack.push({ ctm: state.ctm.slice(), fill: state.fill, stroke: state.stroke, lineWidth: state.lineWidth, font: state.font, fontSize: state.fontSize }); break;
+          case 'Q': { const s = state.stack.pop(); if (s) Object.assign(state, s); break; }
+          case 'cm': if (nums.length >= 6) state.ctm = mul(state.ctm, nums.slice(-6)); break;
+          case 'w': state.lineWidth = num(nums[0], 1); break;
+          case 'g': case 'rg': case 'k': case 'sc': case 'scn': state.fill = colorFrom(nums); break;
+          case 'G': case 'RG': case 'K': case 'SC': case 'SCN': state.stroke = colorFrom(nums); break;
+          case 're': if (nums.length >= 4) rect(nums[0], nums[1], nums[2], nums[3]); break;
+          case 'm': if (nums.length >= 2) moveTo(nums[0], nums[1]); break;
+          case 'l': if (nums.length >= 2) lineTo(nums[0], nums[1]); break;
+          case 'c': if (nums.length >= 6) curveTo(nums[0], nums[1], nums[2], nums[3], nums[4], nums[5]); break;
+          case 'v': case 'y': if (nums.length >= 4) lineTo(nums[0], nums[1]); break;
+          case 'h': if (state.startPt) { state.path.push(['l', state.startPt[0], state.startPt[1]]); } break;
+          case 'f': case 'F': case 'f*': paint(true, false); break;
+          case 'S': case 's': paint(false, true); break;
+          case 'B': case 'B*': case 'b': paint(true, true); break;
+          case 'n': newPath(); break;
+          case 'BT': state.tm = IDENT.slice(); state.tlm = IDENT.slice(); break;
+          case 'ET': break;
+          case 'Tf': {
+            const sizeIdx = nums.length ? nums[nums.length - 1] : 12;
+            state.fontSize = sizeIdx;
+            state.font = 'sans-serif';
+            break;
+          }
+          case 'TL': state.leading = num(nums[0], state.fontSize * 1.2); break;
+          case 'Td': nextLine(num(nums[0], 0), num(nums[1], 0)); break;
+          case 'TD': { const ty = num(nums[1], 0); state.leading = -ty; nextLine(num(nums[0], 0), ty); break; }
+          case 'Tm': if (nums.length >= 6) { state.tlm = nums.slice(-6); state.tm = state.tlm.slice(); } break;
+          case 'T*': nextLine(0, -state.leading); break;
+          case 'Tj': case "'": case '"': {
+            if (name !== 'Tj') nextLine(0, -state.leading);
+            const strs = ops.filter((o) => o.t === 'str');
+            if (strs.length) shown(strs[strs.length - 1].v);
+            break;
+          }
+          case 'TJ': {
+            /* [ (글자) -120 (글자) ] — 숫자는 자간(1/1000 em) */
+            let pending = '';
+            const flush = () => { if (pending) { shown(pending); pending = ''; } };
+            ops.forEach((o) => {
+              if (o.t === 'str') pending += o.v;
+              else if (o.t === 'num') {
+                flush();
+                const adv = (-o.v / 1000) * state.fontSize;
+                state.tm = mul(state.tm, [1, 0, 0, 1, adv, 0]);
+              }
+            });
+            flush();
+            break;
+          }
+          case 'Do': {
+            const who = ops.filter((o) => o.t === 'name').pop();
+            if (who) await drawXObject(who.v, xobjects, resDict, depth);
+            break;
+          }
+          default: break;
+        }
+        ops = [];
+      }
     }
 
-    async function drawXObject(name) {
-      const ref = xobjects.get(name);
+    /** XObject 하나 — Form 이면 재귀로 펼치고, 그림이면 캔버스에 놓는다. */
+    async function drawXObject(name, xmap, parentRes, depth) {
+      const ref = xmap.get(name);
       if (!ref || !objs.has(ref)) return;
       const obj = objs.get(ref);
-      /* Form XObject 안에 그림 한 장을 두는 PDF(워드·reportlab 등)는 그 Form 을 펼쳐 그린다. */
       if (/\/Subtype\s*\/Form/.test(obj.dict)) {
+        if (depth >= MAX_FORM_DEPTH) return;
         const inner = await streamBytes(obj);
         if (!inner) return;
-        const txt = latin1(inner);
-        const cm = /([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+cm\s*\/([A-Za-z0-9_.+-]+)\s+Do/.exec(txt);
-        if (!cm) return;
-        let innerRes = obj.dict;
-        const rRef = refOf(obj.dict, 'Resources');
-        if (rRef && objs.has(rRef)) innerRes = objs.get(rRef).dict;
-        const map = new Map();
-        const xs = /\/XObject\s*(?:\d+\s+0\s+R|<<)/.exec(innerRes);
-        let block = '';
-        if (xs) {
-          if (xs[0].endsWith('<<')) block = dictAfter(innerRes, xs.index + xs[0].length - 2);
-          const r2 = /\/([A-Za-z0-9_.+-]+)\s+(\d+)\s+0\s+R/g;
-          let mm;
-          while ((mm = r2.exec(block))) map.set(mm[1], Number(mm[2]));
+        const innerRes = resourcesDictOf(obj.dict, objs) || parentRes || '';
+        const savedCtm = state.ctm.slice();
+        const savedStack = state.stack.length;
+        /* Form 은 자기 /Matrix 로 놓이고, 자체 /BBox 는 그리기 범위만 알려 준다(많은 PDF 가 생략). */
+        state.ctm = mul(state.ctm, matrixOf(obj.dict));
+        try {
+          await runContent(latin1(inner), innerRes, depth + 1);
+        } finally {
+          state.stack.length = savedStack;   /* 열린 q 를 Form 밖으로 흘리지 않는다 */
+          state.ctm = savedCtm;
         }
-        const imageRef = map.get(cm[7]);
-        if (!imageRef || !objs.has(imageRef)) return;
-        const savedCtm = state.ctm;
-        state.ctm = mul(state.ctm, cm.slice(1, 7).map(Number));
-        const savedMap = new Map(xobjects);
-        xobjects.clear();
-        xobjects.set(cm[7], imageRef);
-        await drawXObject(cm[7]);
-        xobjects.clear();
-        savedMap.forEach((v, k) => xobjects.set(k, v));
-        state.ctm = savedCtm;
         return;
       }
       if (!/\/Subtype\s*\/Image/.test(obj.dict)) return;
@@ -572,54 +628,93 @@
       ctx.restore();
     }
 
-    return { canvas, width: PAGE_W, height: H, empty: false };
+    const empty = !source.trim();
+    if (!empty) await runContent(source, resourcesDictOf(page.dict, objs), 0);
+    return { canvas, width: PAGE_W, height: H, empty, pageIndex: index };
   }
 
-  function blobToImage(blob) {
-    return new Promise((resolve) => {
-      const url = URL.createObjectURL(blob);
-      const img = new Image();
-      img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
-      img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
-      img.src = url;
-    });
+  /* ---------------- 문서 파싱(주소별 한 번) ---------------- */
+  async function parseDocument(src) {
+    const bytes = src instanceof Uint8Array ? src : new Uint8Array(src);
+    if (bytes.length < 32) return null;
+    if (latin1(bytes.subarray(0, 5)) !== '%PDF-') return null;
+    /* 암호화된 PDF 는 그리지 않는다(깔끔한 배지 폴백). */
+    if (/\/Encrypt\s/.test(latin1(bytes.subarray(0, Math.min(bytes.length, 4096))))) return null;
+    const parsed = parseObjects(bytes);
+    await expandObjectStreams(parsed.objs);
+    const pages = collectPages(parsed.objs);
+    if (!pages.length) return null;
+    return { bytes, objs: parsed.objs, pages, pageCount: pages.length };
   }
 
-  async function previewFirstPage(bytes) {
+  async function renderDocument(doc, pageIndex) {
+    if (!doc) return null;
+    const out = await renderPage(doc, pageIndex);
+    if (!out || !out.canvas) return null;
+    return {
+      dataUrl: out.canvas.toDataURL('image/png'),
+      width: out.width,
+      height: out.height,
+      empty: !!out.empty,
+      pageIndex: out.pageIndex,
+      pageCount: doc.pageCount
+    };
+  }
+
+  /**
+   * 메모리에 있는 PDF 바이트의 한 쪽을 그린다.
+   *  · pageIndex 를 주지 않으면 첫 쪽(0). 같은 바이트는 파싱 결과를 다시 쓴다.
+   */
+  async function previewFirstPage(bytes, pageIndex) {
     try {
       const src = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-      if (src.length < 32) return null;
-      if (latin1(src.subarray(0, 5)) !== '%PDF-') return null;
-      /* 암호화된 PDF 는 그리지 않는다(깔끔한 배지 폴백). */
-      if (/\/Encrypt\s/.test(latin1(src.subarray(0, Math.min(src.length, 4096))))) return null;
-      const out = await renderPage(src);
-      if (!out || !out.canvas) return null;
-      return {
-        dataUrl: out.canvas.toDataURL('image/png'),
-        width: out.width,
-        height: out.height,
-        empty: !!out.empty
-      };
+      /* 같은 바이트인지 빠르게 알아보는 열쇠 — 길이 + 군데군데 64바이트 표본. */
+      let h = 2166136261;
+      const step = Math.max(1, Math.floor(src.length / 64));
+      for (let i = 0; i < src.length; i += step) h = ((h ^ src[i]) * 16777619) >>> 0;
+      const key = `${src.length}:${h}`;
+      let doc = bytesCache.get(key);
+      if (!doc) {
+        doc = await parseDocument(src);
+        if (doc) bytesCache.set(key, doc);
+      }
+      if (!doc) return null;
+      return await renderDocument(doc, pageIndex);
     } catch (e) {
       return null;
     }
   }
 
-  async function previewUrl(url) {
+  /**
+   * 주소의 PDF 한 쪽을 그린다.
+   *  · 주소는 한 번만 받고(문서 캐시), 쪽 그림은 `주소|쪽` 으로 따로 캐시한다.
+   *  · N 쪽 PDF 의 2쪽을 처음 열 때 다시 내려받지 않는다.
+   */
+  async function previewUrl(url, pageIndex) {
     const key = String(url || '');
+    const at = Math.max(0, Number(pageIndex) || 0);
     if (!key) return null;
-    if (urlCache.has(key)) return urlCache.get(key);
+    const pageKey = `${key}|${at}`;
+    if (pageCache.has(pageKey)) return pageCache.get(pageKey);
     const job = (async () => {
       try {
-        const res = await fetch(key, { mode: 'cors', credentials: 'omit' });
-        if (!res.ok) return null;
-        const buf = new Uint8Array(await res.arrayBuffer());
-        return await previewFirstPage(buf);
+        let doc = docCache.get(key);
+        if (!doc) {
+          doc = (async () => {
+            const res = await fetch(key, { mode: 'cors', credentials: 'omit' });
+            if (!res.ok) return null;
+            return await parseDocument(new Uint8Array(await res.arrayBuffer()));
+          })();
+          docCache.set(key, doc);
+        }
+        const parsed = await doc;
+        if (!parsed) return null;
+        return await renderDocument(parsed, Math.min(at, parsed.pageCount - 1));
       } catch (e) {
         return null;
       }
     })();
-    urlCache.set(key, job);
+    pageCache.set(pageKey, job);
     return job;
   }
 
@@ -627,8 +722,10 @@
   async function debugInfo(bytes) {
     const src = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
     const { objs } = parseObjects(src);
-    const page = firstPage(objs);
-    const out = { n: objs.size, pageNum: page ? page.num : null };
+    await expandObjectStreams(objs);
+    const pages = collectPages(objs);
+    const page = pages[0] || null;
+    const out = { n: objs.size, pageNum: page ? page.num : null, pageCount: pages.length };
     if (page) {
       out.dict = page.dict.slice(0, 160);
       const cm = /\/Contents\s*(\[[^\]]*\]|\d+\s+0\s+R)/.exec(page.dict);
@@ -647,7 +744,18 @@
     return out;
   }
 
-  const api = { previewFirstPage, previewUrl, debugInfo, version: 'v40.4' };
+  /** 그리지 않고 쪽 수만 센다(카드가 `1 / N` 을 먼저 알 수 있게). */
+  async function pageCountOf(bytes) {
+    try {
+      const src = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+      const doc = await parseDocument(src);
+      return doc ? doc.pageCount : 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  const api = { previewFirstPage, previewUrl, pageCountOf, debugInfo, version: 'v40.5' };
   if (typeof window !== 'undefined') window.OOGPdf = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

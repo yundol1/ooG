@@ -166,6 +166,8 @@ oogPurgeLegacyLocalData();
 const GROUP_STAFF_MAX = 3;
 /* v40.1 (38일차) — 모임 전용 프로필 사진은 최대 4장(바깥 공개 앨범과 같은 수). 첫 장이 대표. */
 const GROUP_PROFILE_PHOTO_MAX = 4;
+/* v40.5 (42일차) — 모임 전용 앨범 사진마다 붙이는 한 줄 설명(선택). */
+const GROUP_PROFILE_CAPTION_MAX = 40;
 
 /* ==========================================================================
  * v40.3 (40일차 · Sprint 40) — 채팅방 사진·파일 첨부
@@ -9037,6 +9039,47 @@ class Store {
     return chatMessageLabel(msg);
   }
 
+  /**
+   * v40.5 (42일차) — 대화방 안 '모아 보기'가 읽는 한 벌.
+   *  · scope = { roomId } | { groupId } | { eventId } — 세 입구가 같은 모양을 돌려준다.
+   *  · 사진·파일에 각각 **보낸 시각·보낸 사람**을 붙이고, 같은 주소는 한 번만(최근 것이 앞).
+   *  · 권한은 각 getter 가 이미 지킨다(모임 단톡방은 멤버만 · 일정 단톡방은 참석자만).
+   */
+  getChatMedia(scope) {
+    const s = scope || {};
+    let messages = [];
+    if (s.eventId) messages = this.getEventChatMessages(s.eventId);
+    else if (s.groupId) messages = this.getGroupChatMessages(s.groupId);
+    else if (s.roomId) messages = this.getChatMessages(s.roomId);
+    const me = this.currentUser || {};
+    const photos = [];
+    const files = [];
+    const seen = new Set();
+    messages.forEach((msg) => {
+      const who = msg && msg.from === 'me'
+        ? (me.nickname || '나')
+        : String((msg && (msg.authorName || msg.partnerName)) || '');
+      chatMessageAttachments(msg).forEach((a) => {
+        if (!a || !a.url) return;
+        const key = `${a.kind}|${a.url}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        const row = {
+          id: `${msg.id}:${a.kind}:${a.url}`,
+          kind: a.kind, url: a.url, name: a.name || (a.kind === 'photo' ? '사진' : '파일'),
+          size: a.size || 0, mime: a.mime || '', path: a.path || null,
+          at: msg.at || null, authorName: who
+        };
+        if (a.kind === 'photo') photos.push(row);
+        else files.push(row);
+      });
+    });
+    const newest = (x, y) => new Date(y.at || 0).getTime() - new Date(x.at || 0).getTime();
+    photos.sort(newest);
+    files.sort(newest);
+    return { photos, files, count: photos.length + files.length };
+  }
+
   chatAttachmentLabel(att) {
     return chatAttachmentLabel(att);
   }
@@ -11587,9 +11630,28 @@ class Store {
       if (!url) return;
       if (!/^data:image\//.test(url) && !/^https?:\/\//.test(url)) return;
       if (out.some((x) => x.url === url)) return;
-      out.push({ url, path: (p && p.path) || null });
+      /* v40.5 — 사진별 한 줄 설명(선택) · 옛 저장값에는 없으므로 비어 있으면 넣지 않는다. */
+      const row = { url, path: (p && p.path) || null };
+      const caption = String((p && p.caption) || '').trim().slice(0, GROUP_PROFILE_CAPTION_MAX);
+      if (caption) row.caption = caption;
+      out.push(row);
     });
     return out.slice(0, GROUP_PROFILE_PHOTO_MAX);
+  }
+
+  /** v40.5 — 모임 전용 앨범 사진 하나에 한 줄 설명을 붙인다(빈 값이면 지운다). */
+  setGroupProfilePhotoCaption(groupId, index, caption) {
+    if (!this.isGroupMember(groupId)) return { ok: false, reason: 'not_member' };
+    const photos = this.getGroupProfilePhotos(groupId);
+    const i = Number(index);
+    if (!Number.isInteger(i) || i < 0 || i >= photos.length) return { ok: false, reason: 'index' };
+    const row = Object.assign({}, photos[i]);
+    const text = String(caption == null ? '' : caption).trim().slice(0, GROUP_PROFILE_CAPTION_MAX);
+    if (text) row.caption = text; else delete row.caption;
+    photos[i] = row;
+    const res = this.updateGroupProfile(groupId, { photos });
+    if (res.ok) res.caption = text;
+    return res;
   }
 
   /** 모임별 내 멤버십 설정 — 닉네임·소개·사진 공개·명단 숨김·고정·음소거·알림. */
