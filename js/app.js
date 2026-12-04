@@ -14952,7 +14952,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (item.url) return Promise.resolve(item);
     const cloud = window.OOGCloud;
     const hasSession = chatHasCloudSession();
+    /* v40.6 — 편집으로 사진을 바꾸면 먼저 시작한 옛 업로드가 늦게 끝나도 새 사진을 덮지 않게 한다. */
+    const seq = (item.uploadSeq || 0) + 1;
+    item.uploadSeq = seq;
     const settle = (url, path, error) => {
+      if (item.uploadSeq !== seq) return item;
       item.uploading = false;
       if (url) { item.url = url; item.path = path || null; item.error = null; }
       else item.error = error || '올리지 못했어요';
@@ -15706,14 +15710,17 @@ document.addEventListener('DOMContentLoaded', () => {
     node.innerHTML = rows.map((r) => {
       const when = [chatDayLabel(r.at), chatTimeLabel(r.at)].filter(Boolean).join(' · ');
       const meta = [when, r.from === 'me' ? '나' : r.authorName].filter(Boolean).join(' · ');
+      const plain = r.text
+        ? (r.text.length > 80 ? `${r.text.slice(0, 80)}…` : r.text)
+        : (r.files.length ? `파일 · ${r.files[0]}` : (r.hasPhoto ? '사진' : ''));
       const preview = r.text
-        ? chatSearchMark(escapeHtml(r.text.length > 80 ? `${r.text.slice(0, 80)}…` : r.text), chatSearch.query)
+        ? chatSearchMark(escapeHtml(plain), chatSearch.query)
         : (r.files.length ? `파일 · ${chatSearchMark(escapeHtml(r.files[0]), chatSearch.query)}` : (r.hasPhoto ? '사진' : ''));
       const thumb = r.photoUrl
         ? `<img class="chat-search-thumb-img" src="${escapeHtml(r.photoUrl)}" alt="" loading="lazy" decoding="async">`
         : `<span class="chat-search-thumb-ic" aria-hidden="true">${ic(r.files.length ? 'file' : 'chat')}</span>`;
       return `<button class="chat-search-row" type="button" data-chat-search-hit="${escapeHtml(r.id)}"
-                aria-label="${escapeHtml(meta)} · ${preview || '대화'} 로 이동">
+                aria-label="${escapeHtml(meta)} · ${escapeHtml(plain || '대화')} 로 이동">
           <span class="chat-search-thumb${r.photoUrl ? ' is-photo' : ''}">${thumb}</span>
           <span class="chat-search-row-body">
             <span class="chat-search-row-top">
