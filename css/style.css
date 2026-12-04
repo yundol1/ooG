@@ -30383,3 +30383,12 @@ body.chat-crop-open { overflow: hidden; }
 }
 .chat-crop-nav:active { background: rgba(255, 255, 255, 0.18); }
 .chat-crop-nav:disabled { opacity: 0.32; cursor: default; }
+
+/* v40.6 — 검색 결과에서 찾은 말 표시(노랑 대신 초록 바탕 · 글자색 유지) */
+.chat-search-mark {
+  padding: 0 1px;
+  border-radius: 3px;
+  background: var(--green-soft, #D1FAE5);
+  color: inherit;
+  font-weight: var(--fw-label);
+}

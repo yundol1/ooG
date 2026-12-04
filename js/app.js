@@ -15576,7 +15576,7 @@ document.addEventListener('DOMContentLoaded', () => {
     node.innerHTML = photos.length
       ? `<div class="chat-media-grid" role="list">${photos.map((p, i) => `
           <button class="chat-media-photo" type="button" role="listitem" data-chat-media-photo="${i}"
-                  aria-label="사진 ${i + 1} / ${photos.length} 크게 보기 · ${escapeHtml(p.authorName || '')}">
+                  aria-label="사진 ${i + 1} / ${photos.length} 크게 보기 · 길게 누르면 저장 · ${escapeHtml(p.authorName || '')}">
             <img class="chat-media-photo-img" src="${escapeHtml(p.url)}" alt="" loading="lazy" decoding="async">
           </button>`).join('')}</div>`
       : `<div class="chat-media-empty">
@@ -15646,6 +15646,20 @@ document.addEventListener('DOMContentLoaded', () => {
     renderChatSearchResults();
   }
 
+  /** 검색 결과에서 찾은 말을 표시한다 — 먼저 escape 한 글자 안에서만(마크업 주입 없음). */
+  function chatSearchMark(escaped, query) {
+    const q = String(query || '').trim();
+    if (!q) return escaped;
+    const needle = escapeHtml(q);
+    if (!needle) return escaped;
+    try {
+      const re = new RegExp(needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+      return escaped.replace(re, (m) => `<mark class="chat-search-mark">${m}</mark>`);
+    } catch (e) {
+      return escaped;
+    }
+  }
+
   function renderChatSearchResults() {
     const node = el.chatSearchResults;
     if (!node) return;
@@ -15667,12 +15681,12 @@ document.addEventListener('DOMContentLoaded', () => {
       const when = [chatDayLabel(r.at), chatTimeLabel(r.at)].filter(Boolean).join(' · ');
       const meta = [when, r.from === 'me' ? '나' : r.authorName].filter(Boolean).join(' · ');
       const preview = r.text
-        ? escapeHtml(r.text.length > 80 ? `${r.text.slice(0, 80)}…` : r.text)
-        : (r.files.length ? `파일 · ${escapeHtml(r.files[0])}` : (r.hasPhoto ? '사진' : ''));
+        ? chatSearchMark(escapeHtml(r.text.length > 80 ? `${r.text.slice(0, 80)}…` : r.text), chatSearch.query)
+        : (r.files.length ? `파일 · ${chatSearchMark(escapeHtml(r.files[0]), chatSearch.query)}` : (r.hasPhoto ? '사진' : ''));
       const thumb = r.photoUrl
         ? `<img class="chat-search-thumb-img" src="${escapeHtml(r.photoUrl)}" alt="" loading="lazy" decoding="async">`
         : `<span class="chat-search-thumb-ic" aria-hidden="true">${ic(r.files.length ? 'file' : 'chat')}</span>`;
-      return `<button class="chat-search-row" type="button" role="listitem" data-chat-search-hit="${escapeHtml(r.id)}"
+      return `<button class="chat-search-row" type="button" data-chat-search-hit="${escapeHtml(r.id)}"
                 aria-label="${escapeHtml(meta)} · ${preview || '대화'} 로 이동">
           <span class="chat-search-thumb${r.photoUrl ? ' is-photo' : ''}">${thumb}</span>
           <span class="chat-search-row-body">
