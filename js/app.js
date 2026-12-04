@@ -830,6 +830,35 @@ document.addEventListener('DOMContentLoaded', () => {
     chatMediaTabFiles: $('#chat-media-tab-files'),
     groupChatMediaBtn: $('#btn-group-chat-media'),
     chatMediaBtn: $('#btn-chat-media'),
+    /* v40.6 — 채팅 검색(단체방·일정 단톡방·1:1) */
+    chatSearchSheet: $('#chat-search-sheet'),
+    chatSearchTitle: $('#chat-search-title'),
+    chatSearchScope: $('#chat-search-scope'),
+    chatSearchClose: $('#btn-chat-search-close'),
+    chatSearchInput: $('#chat-search-input'),
+    chatSearchFrom: $('#chat-search-from'),
+    chatSearchTo: $('#chat-search-to'),
+    chatSearchPhotos: $('#chat-search-photos'),
+    chatSearchCount: $('#chat-search-count'),
+    chatSearchResults: $('#chat-search-results'),
+    groupChatSearchBtn: $('#btn-group-chat-search'),
+    chatSearchBtn: $('#btn-chat-search'),
+    /* v40.6 — 사진 보내기 전 자르기·회전 */
+    chatCrop: $('#chat-crop'),
+    chatCropTitle: $('#chat-crop-title'),
+    chatCropStep: $('#chat-crop-step'),
+    chatCropPrev: $('#btn-chat-crop-prev'),
+    chatCropNext: $('#btn-chat-crop-next'),
+    chatCropClose: $('#btn-chat-crop-close'),
+    chatCropStage: $('#chat-crop-stage'),
+    chatCropFrame: $('#chat-crop-frame'),
+    chatCropImg: $('#chat-crop-img'),
+    chatCropRect: $('#chat-crop-rect'),
+    chatCropRotate: $('#btn-chat-crop-rotate'),
+    chatCropReset: $('#btn-chat-crop-reset'),
+    chatCropSkip: $('#btn-chat-crop-skip'),
+    chatCropSkipAll: $('#btn-chat-crop-skip-all'),
+    chatCropApply: $('#btn-chat-crop-apply'),
     profileUpcomingList: $('#profile-upcoming-list'),
     profileUpcomingCount: $('#profile-upcoming-count'),
     profilePastList: $('#profile-past-list'),
@@ -7196,7 +7225,7 @@ document.addEventListener('DOMContentLoaded', () => {
       lastDay = day;
       const mine = msg.from === 'me';
       return `${divider}
-        <div class="chat-msg group-chat-msg ${mine ? 'mine' : 'them'}">
+        <div class="chat-msg group-chat-msg ${mine ? 'mine' : 'them'}" data-chat-msg-id="${escapeHtml(msg.id)}">
           ${mine ? '' : `<span class="chat-msg-avatar" style="background:${msg.authorGradient || 'linear-gradient(135deg,#10B981,#047857)'}">${msg.authorPhotoUrl
             ? `<img class="chat-msg-avatar-img" src="${escapeHtml(msg.authorPhotoUrl)}" alt="" loading="lazy" decoding="async">`
             : escapeHtml(msg.authorAvatarText || msg.authorName.charAt(0))}</span>`}
@@ -8695,7 +8724,7 @@ document.addEventListener('DOMContentLoaded', () => {
    *  · 개발자 도구(예시 데이터·초기화)는 ?dev=1 에서만 DOM 에 그린다.
    *  · 행 48px · 구분선 좌우 16px · 그룹 사이 16px · 카드 없이 (styles 34-5).
    * ======================================================================== */
-  const APP_VERSION = 'v40.5';
+  const APP_VERSION = 'v40.6';
 
   /* 지금 보고 있는 설정 화면 — 'main' | 'notif' | 'theme' */
   let settingsView = 'main';
@@ -10445,11 +10474,13 @@ document.addEventListener('DOMContentLoaded', () => {
   /* 말풍선 사진 — 누르면 전체 화면(v40.2 라이트박스). 첨부한 사진도 같은 자리로 간다.
      길게 누르면 저장 확인 시트, 오른쪽 클릭도 같은 시트. */
   el.groupChatMessages && el.groupChatMessages.addEventListener('click', (e) => {
+    if (chatPressJustFired()) return;
     const photo = chatPhotoAt(e.target);
     if (!photo) return;
     e.preventDefault();
     e.stopPropagation();
-    openChatPhotoSet(photo.setId, photo.at);
+    if (photo.kind === 'media') openChatMediaPhoto(photo.at);
+    else openChatPhotoSet(photo.setId, photo.at);
   });
   if (el.groupChatMessages) {
     el.groupChatMessages.addEventListener('pointerdown', (e) => {
@@ -10531,15 +10562,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (grp) openGroupProfileSetup(grp.id, { manual: true });
   });
   if (el.gaLbClose) el.gaLbClose.addEventListener('click', closeGroupAlbumLightbox);
-  /* v40.5 — 파일 카드의 PDF 쪽 그림·쪽 넘김. 그림을 누르면 크게 보기, `‹ ›` 는 그 자리에서 쪽 넘김. */
+  /* v40.6 — 파일 카드의 PDF 첫 쪽 그림을 누르면 크게 보기. (카드 안 쪽 넘김은 없앴다.) */
   document.addEventListener('click', (e) => {
-    const step = e.target.closest('[data-pdf-step]');
-    if (step) {
-      e.preventDefault();
-      e.stopPropagation();
-      stepChatFilePage(step.closest('[data-chat-file]'), Number(step.dataset.pdfStep) || 1);
-      return;
-    }
     const preview = e.target.closest('.chat-file-preview.is-pdf');
     if (preview) {
       e.preventDefault();
@@ -10561,8 +10585,25 @@ document.addEventListener('DOMContentLoaded', () => {
   if (el.chatMediaTabFiles) el.chatMediaTabFiles.addEventListener('click', () => setChatMediaTab('files'));
   if (el.chatMediaBody) {
     el.chatMediaBody.addEventListener('click', (e) => {
+      if (chatPressJustFired()) return;
       const btn = e.target.closest('[data-chat-media-photo]');
       if (btn) openChatMediaPhoto(Number(btn.dataset.chatMediaPhoto) || 0);
+    });
+    /* v40.6 — 모아 보기의 사진도 500ms 길게 누르면 저장 확인 시트(오른쪽 클릭도). */
+    el.chatMediaBody.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      beginChatPhotoPress(e.target, e.clientX, e.clientY);
+    });
+    el.chatMediaBody.addEventListener('pointermove', (e) => moveChatPhotoPress(e.clientX, e.clientY));
+    el.chatMediaBody.addEventListener('pointerup', cancelChatPhotoPress);
+    el.chatMediaBody.addEventListener('pointercancel', cancelChatPhotoPress);
+    el.chatMediaBody.addEventListener('pointerleave', cancelChatPhotoPress);
+    el.chatMediaBody.addEventListener('contextmenu', (e) => {
+      const photo = chatPhotoAt(e.target);
+      if (!photo) return;
+      e.preventDefault();
+      if (photo.kind === 'media') openChatMediaPhotoSheet(photo.at);
+      else openChatPhotoSheet(photo.setId, photo.at);
     });
   }
   document.addEventListener('keydown', (e) => {
@@ -10573,6 +10614,79 @@ document.addEventListener('DOMContentLoaded', () => {
     e.preventDefault();
     e.stopImmediatePropagation();
     closeChatMediaSheet();
+  });
+  /* v40.6 — 채팅 검색: 세 입구의 헤더 단추 · 시트 · 입력 · 기간 칩 · 결과 이동 */
+  if (el.groupChatSearchBtn) el.groupChatSearchBtn.addEventListener('click', openChatSearch);
+  if (el.chatSearchBtn) el.chatSearchBtn.addEventListener('click', openChatSearch);
+  if (el.chatSearchClose) el.chatSearchClose.addEventListener('click', closeChatSearch);
+  if (el.chatSearchSheet) {
+    el.chatSearchSheet.addEventListener('click', (e) => {
+      if (e.target === el.chatSearchSheet) closeChatSearch();
+    });
+  }
+  if (el.chatSearchInput) {
+    el.chatSearchInput.addEventListener('input', () => {
+      chatSearch.query = String(el.chatSearchInput.value || '');
+      runChatSearch();
+    });
+  }
+  const syncSearchDates = () => {
+    chatSearch.from = el.chatSearchFrom ? el.chatSearchFrom.value || '' : '';
+    chatSearch.to = el.chatSearchTo ? el.chatSearchTo.value || '' : '';
+    if (chatSearch.from && chatSearch.to && chatSearch.from > chatSearch.to) {
+      /* 거꾸로 넣었으면 알아서 바로잡는다 — 빈 결과로 헷갈리지 않게. */
+      [chatSearch.from, chatSearch.to] = [chatSearch.to, chatSearch.from];
+      if (el.chatSearchFrom) el.chatSearchFrom.value = chatSearch.from;
+      if (el.chatSearchTo) el.chatSearchTo.value = chatSearch.to;
+    }
+    runChatSearch();
+  };
+  if (el.chatSearchFrom) el.chatSearchFrom.addEventListener('change', syncSearchDates);
+  if (el.chatSearchTo) el.chatSearchTo.addEventListener('change', syncSearchDates);
+  if (el.chatSearchPhotos) {
+    el.chatSearchPhotos.addEventListener('change', () => {
+      chatSearch.photosOnly = !!el.chatSearchPhotos.checked;
+      runChatSearch();
+    });
+  }
+  document.querySelectorAll('[data-chat-search-range]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const kind = btn.dataset.chatSearchRange;
+      const today = new Date();
+      let from = '';
+      let to = '';
+      if (kind === 'today') { from = stampDate(today); to = stampDate(today); }
+      else if (kind === '7' || kind === '30') {
+        const days = Number(kind);
+        const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days - 1));
+        from = stampDate(start);
+        to = stampDate(today);
+      }
+      chatSearch.from = from;
+      chatSearch.to = to;
+      if (el.chatSearchFrom) el.chatSearchFrom.value = from;
+      if (el.chatSearchTo) el.chatSearchTo.value = to;
+      document.querySelectorAll('[data-chat-search-range]').forEach((n) => n.classList.toggle('on', n === btn));
+      runChatSearch();
+    });
+  });
+  if (el.chatSearchResults) {
+    el.chatSearchResults.addEventListener('click', (e) => {
+      const row = e.target.closest('[data-chat-search-hit]');
+      if (!row) return;
+      const id = row.dataset.chatSearchHit;
+      closeChatSearch();
+      focusChatMessage(id);
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !chatSearch.open) return;
+    if (!el.chatSearchSheet || el.chatSearchSheet.hidden) return;
+    if (isAlbumLightboxOpen()) return;
+    if (ui.chatCrop && ui.chatCrop.open) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    closeChatSearch();
   });
   /* v40.4 — 라이트박스의 '저장'(44px). 채팅 사진과 내 모임 전용 사진을 기기에 내려받는다. */
   if (el.gaLbSave) el.gaLbSave.addEventListener('click', () => {
@@ -10594,6 +10708,26 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('keydown', (e) => {
     if (!el.chatPhotoSheet || el.chatPhotoSheet.hidden) return;
     if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeChatPhotoSheet(); }
+  });
+  /* v40.6 — 사진 자르기·회전 편집 판의 단추·끌기·키보드 */
+  if (el.chatCropImg) el.chatCropImg.addEventListener('load', () => { if (chatCrop.open) chatCropLayout(); });
+  bindChatCropDrag();
+  if (el.chatCropRotate) el.chatCropRotate.addEventListener('click', rotateChatCrop90);
+  if (el.chatCropPrev) el.chatCropPrev.addEventListener('click', () => stepChatCropPhoto(-1));
+  if (el.chatCropNext) el.chatCropNext.addEventListener('click', () => stepChatCropPhoto(1));
+  if (el.chatCropReset) el.chatCropReset.addEventListener('click', resetChatCrop);
+  if (el.chatCropSkip) el.chatCropSkip.addEventListener('click', () => finishChatPhotoEditor());
+  if (el.chatCropSkipAll) el.chatCropSkipAll.addEventListener('click', () => finishChatPhotoEditor());
+  if (el.chatCropApply) el.chatCropApply.addEventListener('click', applyChatCrop);
+  if (el.chatCropClose) el.chatCropClose.addEventListener('click', () => finishChatPhotoEditor());
+  window.addEventListener('resize', () => { if (chatCrop.open) chatCropLayout(); });
+  document.addEventListener('keydown', (e) => {
+    if (!chatCrop.open) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      finishChatPhotoEditor();
+    }
   });
   if (el.gaLbPrev) el.gaLbPrev.addEventListener('click', () => stepGroupAlbum(-1));
   if (el.gaLbNext) el.gaLbNext.addEventListener('click', () => stepGroupAlbum(1));
@@ -14725,10 +14859,18 @@ document.addEventListener('DOMContentLoaded', () => {
            <span aria-hidden="true">${ic('plus')}</span>
          </button>`
       : '';
+    const hasPhoto = items.some((i) => i.kind === 'photo' && i.dataUrl && !i.removed);
+    const edit = hasPhoto
+      ? `<button class="chat-attach-edit" type="button" data-chat-attach-edit="1"
+                 aria-label="보낼 사진 자르기·회전">
+           <span aria-hidden="true">${ic('crop')}</span><span>자르기·회전</span>
+         </button>`
+      : '';
     node.innerHTML = `
       <div class="chat-attach-head">
         <span class="chat-attach-count">${items.length} / ${CHAT_ATTACH_MAX}</span>
         <span class="chat-attach-note${failed ? ' is-error' : ''}">${escapeHtml(note)}</span>
+        ${edit}
       </div>
       <div class="chat-attach-list" role="list">${cells}${add}</div>`;
     node.hidden = false;
@@ -14760,6 +14902,8 @@ document.addEventListener('DOMContentLoaded', () => {
       e.stopPropagation();
       const add = e.target.closest('[data-chat-attach-add]');
       if (add) { const input = chatAttachInput(); if (input) input.click(); return; }
+      const edit = e.target.closest('[data-chat-attach-edit]');
+      if (edit) { openChatAttachPhotoEditor(); return; }
       const cell = e.target.closest('[data-chat-attach-cell]');
       if (!cell) return;
       const items = chatAttachItems();
@@ -14903,6 +15047,246 @@ document.addEventListener('DOMContentLoaded', () => {
     };
   }
 
+  /* ==========================================================================
+   * v40.6 (43일차 · Sprint 43) — 사진 보내기 전 **자르기 · 회전** 편집
+   * ------------------------------------------------------------------------
+   *  · 사진을 고르면(카메라 포함) 미리보기로 올리기 전에 편집 판이 한 장씩 열린다.
+   *  · 90° 돌리기(누를 때마다 실제로 돌려 그린다) · 끌어서 자를 범위(네 모서리 손잡이).
+   *  · `이대로 보내기` → 자른 결과를 1440px 이하 JPEG 로 만들어 그 첨부로 올린다.
+   *  · `그대로 쓰기` / 닫기 → 고른 사진 그대로 · `이번에 고른 사진 모두 그대로` → 나머지도 건너뛴다.
+   * ====================================================================== */
+  const chatCrop = { open: false, item: null, origSrc: '', src: '', rect: { x: 0, y: 0, w: 1, h: 1 }, drag: null, frameW: 1, frameH: 1, list: [], at: 0 };
+  const CHAT_CROP_MIN = 0.12;
+
+  function chatCropClamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+  function chatCropFrameSize() {
+    const stage = el.chatCropStage;
+    if (!stage) return { w: 1, h: 1 };
+    const r = stage.getBoundingClientRect();
+    return { w: Math.max(1, r.width - 24), h: Math.max(1, r.height - 24) };
+  }
+
+  function chatCropLayout() {
+    const img = el.chatCropImg;
+    if (!chatCrop.open || !img || !el.chatCropFrame) return;
+    const nw = img.naturalWidth || 1;
+    const nh = img.naturalHeight || 1;
+    const box = chatCropFrameSize();
+    const scale = Math.min(box.w / nw, box.h / nh);
+    const fw = Math.max(1, Math.round(nw * scale));
+    const fh = Math.max(1, Math.round(nh * scale));
+    chatCrop.frameW = fw;
+    chatCrop.frameH = fh;
+    el.chatCropFrame.style.width = `${fw}px`;
+    el.chatCropFrame.style.height = `${fh}px`;
+    paintChatCropRect();
+  }
+
+  function paintChatCropRect() {
+    const rect = el.chatCropRect;
+    if (!rect) return;
+    const r = chatCrop.rect;
+    rect.style.left = `${r.x * 100}%`;
+    rect.style.top = `${r.y * 100}%`;
+    rect.style.width = `${r.w * 100}%`;
+    rect.style.height = `${r.h * 100}%`;
+  }
+
+  function openChatPhotoEditor(list, index) {
+    const items = (list || []).filter((i) => i && i.dataUrl && !i.removed);
+    if (!el.chatCrop || !el.chatCropImg || !items.length) return false;
+    const at = Math.max(0, Math.min(items.length - 1, Number(index) || 0));
+    const item = items[at];
+    const probe = new Image();
+    probe.onload = () => {
+      chatCrop.open = true;
+      chatCrop.list = items;
+      chatCrop.at = at;
+      chatCrop.item = item;
+      chatCrop.origSrc = item.dataUrl;
+      chatCrop.src = item.dataUrl;
+      chatCrop.rect = { x: 0, y: 0, w: 1, h: 1 };
+      chatCrop.drag = null;
+      if (el.chatCropStep) {
+        el.chatCropStep.textContent = items.length > 1 ? `사진 ${at + 1} / ${items.length}` : '사진 1 / 1';
+      }
+      if (el.chatCropSkipAll) el.chatCropSkipAll.hidden = items.length < 2;
+      if (el.chatCropPrev) el.chatCropPrev.disabled = at <= 0;
+      if (el.chatCropNext) el.chatCropNext.disabled = at >= items.length - 1;
+      el.chatCrop.hidden = false;
+      document.body.classList.add('chat-crop-open');
+      el.chatCropImg.src = chatCrop.src;
+      /* 그림이 화면에 놓인 뒤에야 naturalWidth 로 판 크기를 정할 수 있다. */
+      requestAnimationFrame(() => { chatCropLayout(); if (el.chatCropApply) el.chatCropApply.focus(); });
+    };
+    probe.onerror = () => { /* 읽지 못한 사진은 편집 없이 둔다 */ };
+    probe.src = item.dataUrl;
+    return true;
+  }
+
+  /** 미리보기 줄에서 '자르기·회전' — 담은 사진들 중에서 고른다(기본: 마지막 사진). */
+  function openChatAttachPhotoEditor(startIndex) {
+    const list = chatAttachItems().filter((i) => i.kind === 'photo' && i.dataUrl && !i.removed);
+    if (!list.length) { showToast('먼저 사진을 골라 주세요', 'info'); return; }
+    const at = Number.isInteger(startIndex) ? startIndex : list.length - 1;
+    openChatPhotoEditor(list, at);
+  }
+
+  /** 편집 판 안에서 다른 사진으로 — 앞뒤 화살표(44px). */
+  function stepChatCropPhoto(delta) {
+    if (!chatCrop.open) return;
+    const next = chatCrop.at + (Number(delta) || 1);
+    if (next < 0 || next >= chatCrop.list.length) return;
+    const item = chatCrop.list[next];
+    chatCrop.at = next;
+    chatCrop.item = item;
+    chatCrop.origSrc = item.dataUrl;
+    chatCrop.src = item.dataUrl;
+    chatCrop.rect = { x: 0, y: 0, w: 1, h: 1 };
+    if (el.chatCropStep) el.chatCropStep.textContent = `사진 ${next + 1} / ${chatCrop.list.length}`;
+    if (el.chatCropPrev) el.chatCropPrev.disabled = next <= 0;
+    if (el.chatCropNext) el.chatCropNext.disabled = next >= chatCrop.list.length - 1;
+    el.chatCropImg.src = chatCrop.src;
+    requestAnimationFrame(chatCropLayout);
+  }
+
+  function finishChatPhotoEditor() {
+    if (!chatCrop.open) return;
+    chatCrop.open = false;
+    if (el.chatCrop) el.chatCrop.hidden = true;
+    document.body.classList.remove('chat-crop-open');
+    if (el.chatCropImg) el.chatCropImg.removeAttribute('src');
+    chatCrop.item = null;
+    chatCrop.list = [];
+    chatCrop.at = 0;
+    chatCrop.drag = null;
+  }
+
+  /** 90° 돌리기 — 지금 사진을 실제로 돌려 그린 새 사진으로 바꾸고 자를 범위를 처음으로. */
+  function rotateChatCrop90() {
+    const img = el.chatCropImg;
+    if (!chatCrop.open || !img || !img.naturalWidth) return;
+    const w = img.naturalWidth;
+    const h = img.naturalHeight;
+    const canvas = document.createElement('canvas');
+    canvas.width = h;
+    canvas.height = w;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.rotate(Math.PI / 2);
+    ctx.drawImage(img, -w / 2, -h / 2);
+    chatCrop.src = canvas.toDataURL('image/jpeg', 0.92);
+    chatCrop.rect = { x: 0, y: 0, w: 1, h: 1 };
+    img.src = chatCrop.src;
+    if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(8);
+  }
+
+  /** 자른 결과를 1440px 이하 JPEG 로 — 실제 첨부가 이 사진으로 올라간다. */
+  function applyChatCrop() {
+    const img = el.chatCropImg;
+    if (!chatCrop.open || !img || !img.naturalWidth) { finishChatPhotoEditor(); return; }
+    const nw = img.naturalWidth;
+    const nh = img.naturalHeight;
+    const r = chatCrop.rect;
+    const sx = Math.round(chatCropClamp(r.x, 0, 1) * nw);
+    const sy = Math.round(chatCropClamp(r.y, 0, 1) * nh);
+    const sw = Math.max(1, Math.round(chatCropClamp(r.w, 0.01, 1) * nw));
+    const sh = Math.max(1, Math.round(chatCropClamp(r.h, 0.01, 1) * nh));
+    const outScale = Math.min(1, CHAT_PHOTO_OUT / Math.max(sw, sh));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(sw * outScale));
+    canvas.height = Math.max(1, Math.round(sh * outScale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) { finishChatPhotoEditor(); return; }
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+    const item = chatCrop.item;
+    finishChatPhotoEditor();
+    if (!item || item.removed) return;
+    /* 편집한 사진이 실제 첨부가 된다 — 이미 올라간 파일이 있었으면 새 사진으로 다시 올린다. */
+    item.dataUrl = dataUrl;
+    item.url = null;
+    item.path = null;
+    item.error = null;
+    renderChatAttachTray();
+    const key = chatAttachKey();
+    if (key) startChatAttachmentUpload(key, item);
+    showToast(`사진을 잘라서 첨부했어요 · ${canvas.width}×${canvas.height}`, 'info');
+  }
+
+  /* 끌어서 자르기 — 안쪽을 끌면 이동, 네 모서리를 끌면 크기. 손가락·마우스 공통(포인터). */
+  function bindChatCropDrag() {
+    const rect = el.chatCropRect;
+    if (!rect) return;
+    rect.addEventListener('pointerdown', (e) => {
+      if (!chatCrop.open) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      const handle = e.target && e.target.dataset ? e.target.dataset.cropHandle : null;
+      chatCrop.drag = {
+        mode: handle || 'move',
+        id: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        rect: { ...chatCrop.rect }
+      };
+      try { rect.setPointerCapture(e.pointerId); } catch (err) { /* 캡처가 안 되어도 아래는 돈다 */ }
+      rect.classList.add('is-active');
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    rect.addEventListener('pointermove', (e) => {
+      const d = chatCrop.drag;
+      if (!chatCrop.open || !d || d.id !== e.pointerId) return;
+      const dx = (e.clientX - d.x) / Math.max(1, chatCrop.frameW);
+      const dy = (e.clientY - d.y) / Math.max(1, chatCrop.frameH);
+      const o = d.rect;
+      const right = o.x + o.w;
+      const bottom = o.y + o.h;
+      let next = { ...o };
+      if (d.mode === 'move') {
+        next.x = chatCropClamp(o.x + dx, 0, 1 - o.w);
+        next.y = chatCropClamp(o.y + dy, 0, 1 - o.h);
+      } else {
+        if (d.mode.indexOf('n') >= 0) {
+          const y = chatCropClamp(o.y + dy, 0, bottom - CHAT_CROP_MIN);
+          next.y = y;
+          next.h = bottom - y;
+        }
+        if (d.mode.indexOf('s') >= 0) {
+          next.h = chatCropClamp(o.h + dy, CHAT_CROP_MIN, 1 - o.y);
+        }
+        if (d.mode.indexOf('w') >= 0) {
+          const x = chatCropClamp(o.x + dx, 0, right - CHAT_CROP_MIN);
+          next.x = x;
+          next.w = right - x;
+        }
+        if (d.mode.indexOf('e') >= 0) {
+          next.w = chatCropClamp(o.w + dx, CHAT_CROP_MIN, 1 - o.x);
+        }
+      }
+      chatCrop.rect = next;
+      paintChatCropRect();
+      e.preventDefault();
+    });
+    const end = () => { chatCrop.drag = null; rect.classList.remove('is-active'); };
+    rect.addEventListener('pointerup', end);
+    rect.addEventListener('pointercancel', end);
+    rect.addEventListener('lostpointercapture', end);
+  }
+
+  function resetChatCrop() {
+    if (!chatCrop.open) return;
+    chatCrop.src = chatCrop.origSrc;
+    chatCrop.rect = { x: 0, y: 0, w: 1, h: 1 };
+    if (el.chatCropImg) el.chatCropImg.src = chatCrop.src;
+    requestAnimationFrame(chatCropLayout);
+  }
+
+  /** 고른 사진을 한 장씩 편집 판에 세운다(여러 장이면 차례대로). */
   /** 말풍선 안의 사진 한 장 — 누르면 그 말의 사진들을 전체 화면으로. */
   function chatPhotoButtonHTML(photo, setId, at, className) {
     return `<button class="chat-photo${className ? ` ${className}` : ''}" type="button"
@@ -14929,7 +15313,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
     files.forEach((a) => {
-      /* v40.5 — PDF 는 쪽 그림 위에 `1 / N` 을 띄우고, N > 1 이면 카드 안에서 넘겨 본다.
+      /* v40.6 — PDF 는 **첫 쪽 그림** 위에 `1 / N` 배지만 띄운다. 쪽 넘김은 크게 보기에서만.
          그림(미리보기)은 단추, 이름·크기 줄은 내려받기 링크 — 한 상자 안에 두지만 서로 다른 동작이다. */
       const looksPdf = /pdf/i.test(a.mime || '') || /\.pdf$/i.test(a.name || '');
       const preview = looksPdf
@@ -14940,11 +15324,6 @@ document.addEventListener('DOMContentLoaded', () => {
         : `<span class="chat-file-preview" data-pdf-preview="${escapeHtml(a.url)}" data-pdf-name="${escapeHtml(a.name)}" data-pdf-kind="${escapeHtml(a.mime || '')}"><!-- PDF 첫 쪽 --></span>`;
       parts.push(`<div class="chat-file" data-chat-file="1">
         ${preview}
-        <div class="chat-file-pager" data-pdf-pager="1" hidden>
-          <button class="chat-file-pager-btn" type="button" data-pdf-step="-1" aria-label="이전 쪽 보기">&lsaquo;</button>
-          <span class="chat-file-page-label" data-pdf-label="1">1 / 1</span>
-          <button class="chat-file-pager-btn" type="button" data-pdf-step="1" aria-label="다음 쪽 보기">&rsaquo;</button>
-        </div>
         <a class="chat-file-body" href="${escapeHtml(a.url)}" download="${escapeHtml(a.name)}"
            target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(a.name)} 열기">
           <span class="chat-file-ic" aria-hidden="true">${ic('file')}</span>
@@ -14991,8 +15370,9 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   /**
-   * v40.5 — 파일 카드의 한 쪽을 칠한다. `1 / N` 배지와 쪽 넘김 줄(44px)을 함께 맞춘다.
-   *  · N = 1 이면 배지도 넘김 줄도 없다(지금까지와 같은 카드).
+   * v40.6 — 파일 카드에 **첫 쪽**을 칠하고 `1 / N` 배지를 붙인다.
+   *  · 카드 안 쪽 넘김(`‹ ›`)은 걷어냈다 — 쪽은 크게 보기에서 넘긴다(43일차 확정).
+   *  · N = 1 이면 배지도 없다(지금까지와 같은 카드).
    */
   function paintChatFilePreview(node, res) {
     const at = Math.max(0, Number(res.pageIndex) || 0);
@@ -15009,31 +15389,6 @@ document.addEventListener('DOMContentLoaded', () => {
     if (node.classList.contains('is-pdf')) {
       node.setAttribute('aria-label', `${name} ${at + 1} / ${total} 쪽 크게 보기`);
     }
-    const card = node.closest('[data-chat-file]');
-    const pager = card ? card.querySelector('[data-pdf-pager]') : null;
-    if (!pager) return;
-    pager.hidden = total < 2;
-    const label = pager.querySelector('[data-pdf-label]');
-    if (label) label.textContent = `${at + 1} / ${total}`;
-    pager.querySelectorAll('[data-pdf-step]').forEach((btn) => {
-      const dir = Number(btn.dataset.pdfStep) || 1;
-      btn.disabled = dir < 0 ? at <= 0 : at >= total - 1;
-    });
-  }
-
-  /** v40.5 — 카드의 `‹ ›` 로 쪽을 넘긴다(끝에서 멈춘다). */
-  function stepChatFilePage(card, dir) {
-    const node = card ? card.querySelector('[data-pdf-preview]') : null;
-    if (!node || !window.OOGPdf) return;
-    const total = Number(node.dataset.pdfCount) || 1;
-    const at = Math.max(0, Math.min(total - 1, (Number(node.dataset.pdfPage) || 0) + dir));
-    if (at === (Number(node.dataset.pdfPage) || 0)) return;
-    const url = node.dataset.pdfPreview || '';
-    node.dataset.pdfState = 'loading';
-    window.OOGPdf.previewUrl(url, at).then((res) => {
-      if (res && res.dataUrl) paintChatFilePreview(node, res);
-      else node.dataset.pdfState = 'done';
-    }).catch(() => { node.dataset.pdfState = 'done'; });
   }
 
   /**
@@ -15230,6 +15585,122 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>`;
   }
 
+  /* ==========================================================================
+   * v40.6 (43일차 · Sprint 43) — 대화방 **채팅 검색**(단체방 · 일정 단톡방 · 1:1 공통)
+   * ------------------------------------------------------------------------
+   *  · 키워드(말·파일 이름) · 날짜(일/기간: 시작일~끝날짜) · '사진만' 토글로 찾는다.
+   *  · 결과를 누르면 그 말로 이동해 잠깐 강조한다(안 읽은 대화 UI 는 두지 않는다).
+   *  · 읽는 자료는 `store.searchChatMessages` 한 곳 — 세 입구가 같은 모양이다.
+   * ====================================================================== */
+  const chatSearch = { open: false, scope: null, query: '', from: '', to: '', photosOnly: false, rows: [] };
+
+  function chatSearchScopeName() {
+    return chatMediaRoomName();
+  }
+
+  function openChatSearch() {
+    if (!el.chatSearchSheet) return;
+    const scope = chatMediaScope();
+    if (!scope) { showToast('대화방 안에서만 검색할 수 있어요', 'warning'); return; }
+    chatSearch.open = true;
+    chatSearch.scope = scope;
+    chatSearch.query = '';
+    chatSearch.from = '';
+    chatSearch.to = '';
+    chatSearch.photosOnly = false;
+    if (el.chatSearchInput) el.chatSearchInput.value = '';
+    if (el.chatSearchFrom) el.chatSearchFrom.value = '';
+    if (el.chatSearchTo) el.chatSearchTo.value = '';
+    if (el.chatSearchPhotos) el.chatSearchPhotos.checked = false;
+    if (el.chatSearchTitle) el.chatSearchTitle.textContent = '채팅 검색';
+    if (el.chatSearchScope) el.chatSearchScope.textContent = chatSearchScopeName();
+    el.chatSearchSheet.hidden = false;
+    document.body.classList.add('chat-search-open');
+    runChatSearch();
+    setTimeout(() => el.chatSearchInput && el.chatSearchInput.focus({ preventScroll: true }), 60);
+  }
+
+  function closeChatSearch() {
+    if (!el.chatSearchSheet || el.chatSearchSheet.hidden) return;
+    el.chatSearchSheet.hidden = true;
+    chatSearch.open = false;
+    chatSearch.scope = null;
+    document.body.classList.remove('chat-search-open');
+  }
+
+  function stampDate(d) {
+    const x = d instanceof Date ? d : new Date(d);
+    const p = (n) => String(n).padStart(2, '0');
+    return `${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())}`;
+  }
+
+  function runChatSearch() {
+    if (!chatSearch.scope) return;
+    const res = store.searchChatMessages(chatSearch.scope, {
+      query: chatSearch.query,
+      from: chatSearch.from,
+      to: chatSearch.to,
+      photosOnly: chatSearch.photosOnly
+    });
+    chatSearch.rows = res.rows || [];
+    renderChatSearchResults();
+  }
+
+  function renderChatSearchResults() {
+    const node = el.chatSearchResults;
+    if (!node) return;
+    const rows = chatSearch.rows || [];
+    if (el.chatSearchCount) {
+      const filtered = chatSearch.query || chatSearch.from || chatSearch.to || chatSearch.photosOnly;
+      el.chatSearchCount.textContent = filtered
+        ? `찾은 대화 ${rows.length}개`
+        : `전체 대화 ${rows.length}개 · 찾고 싶은 말이나 날짜를 넣어 보세요`;
+    }
+    if (!rows.length) {
+      node.innerHTML = `<div class="chat-search-empty">
+          <p class="chat-search-empty-title">찾은 대화가 없어요</p>
+          <p class="chat-search-empty-sub">말을 줄이거나 날짜를 넓혀 보세요.</p>
+        </div>`;
+      return;
+    }
+    node.innerHTML = rows.map((r) => {
+      const meta = [chatDayLabel(r.at), chatTimeLabel(r.at), r.from === 'me' ? '나' : r.authorName].filter(Boolean).join(' · ');
+      const preview = r.text
+        ? escapeHtml(r.text.length > 80 ? `${r.text.slice(0, 80)}…` : r.text)
+        : (r.files.length ? `파일 · ${escapeHtml(r.files[0])}` : (r.hasPhoto ? '사진' : ''));
+      const thumb = r.photoUrl
+        ? `<img class="chat-search-thumb-img" src="${escapeHtml(r.photoUrl)}" alt="" loading="lazy" decoding="async">`
+        : `<span class="chat-search-thumb-ic" aria-hidden="true">${ic(r.files.length ? 'file' : 'message')}</span>`;
+      return `<button class="chat-search-row" type="button" role="listitem" data-chat-search-hit="${escapeHtml(r.id)}"
+                aria-label="${escapeHtml(meta)} · ${preview || '대화'} 로 이동">
+          <span class="chat-search-thumb${r.photoUrl ? ' is-photo' : ''}">${thumb}</span>
+          <span class="chat-search-row-body">
+            <span class="chat-search-row-top">
+              <span class="chat-search-row-author">${escapeHtml(r.from === 'me' ? '나' : (r.authorName || '대화'))}</span>
+              <span class="chat-search-row-date">${escapeHtml(meta)}</span>
+            </span>
+            <span class="chat-search-row-text">${preview || '사진'}</span>
+          </span>
+        </button>`;
+    }).join('');
+  }
+
+  /** 검색 결과 → 그 말로 이동해 잠깐 강조(스크롤은 그 대화의 스크롤 상자 안에서). */
+  function focusChatMessage(id) {
+    if (!id) return;
+    const root = ui.openRoomId ? el.chatMessages : el.groupChatMessages;
+    if (!root) return;
+    const safe = String(id);
+    let node = null;
+    try {
+      node = root.querySelector(`[data-chat-msg-id="${window.CSS && CSS.escape ? CSS.escape(safe) : safe.replace(/"/g, '\\"')}"]`);
+    } catch (e) { node = null; }
+    if (!node) return;
+    try { node.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { node.scrollIntoView(); }
+    node.classList.add('is-highlight');
+    setTimeout(() => node.classList.remove('is-highlight'), 2600);
+  }
+
   /** 모아 보기의 사진 하나 → 그 사진부터 라이트박스 넘김(저장은 채팅 사진처럼 가능). */
   function openChatMediaPhoto(index) {
     const list = ((chatMedia.data || {}).photos || []).map((p) => ({ url: p.url, name: p.name || '사진' }));
@@ -15284,27 +15755,36 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  /* 길게 누르기(약 500ms) — 말풍선 사진 위에서 손을 떼지 않으면 저장 확인 시트가 열린다.
+  /* 길게 누르기(약 500ms) — 말풍선 사진·모아 보기 사진 위에서 손을 떼지 않으면 저장 확인 시트가 열린다.
      데스크톱은 오른쪽 클릭(contextmenu)도 같은 시트를 연다. */
-  const chatPress = { timer: null, setId: null, at: 0, x: 0, y: 0 };
+  const chatPress = { timer: null, hit: null, x: 0, y: 0, firedAt: 0 };
 
   function chatPhotoAt(target) {
-    const btn = target && target.closest ? target.closest('[data-chat-photo-set]') : null;
+    if (!target || !target.closest) return null;
+    /* v40.6 — 대화방 안 '모아 보기'의 사진 탭도 말풍선 사진과 같은 저장을 쓴다. */
+    const media = target.closest('[data-chat-media-photo]');
+    if (media) {
+      const at = Number(media.dataset.chatMediaPhoto) || 0;
+      if (!((chatMedia.data || {}).photos || [])[at]) return null;
+      return { kind: 'media', at, node: media };
+    }
+    const btn = target.closest('[data-chat-photo-set]');
     if (!btn) return null;
-    return { setId: btn.dataset.chatPhotoSet, at: Number(btn.dataset.chatPhotoAt) || 0, node: btn };
+    return { kind: 'bubble', setId: btn.dataset.chatPhotoSet, at: Number(btn.dataset.chatPhotoAt) || 0, node: btn };
   }
 
   function beginChatPhotoPress(target, x, y) {
     const hit = chatPhotoAt(target);
     if (!hit) return;
     clearTimeout(chatPress.timer);
-    chatPress.setId = hit.setId;
-    chatPress.at = hit.at;
+    chatPress.hit = hit;
     chatPress.x = x;
     chatPress.y = y;
     chatPress.timer = setTimeout(() => {
       chatPress.timer = null;
-      openChatPhotoSheet(hit.setId, hit.at);
+      chatPress.firedAt = Date.now();
+      if (hit.kind === 'media') openChatMediaPhotoSheet(hit.at);
+      else openChatPhotoSheet(hit.setId, hit.at);
       if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(12);
     }, 500);
   }
@@ -15319,12 +15799,29 @@ document.addEventListener('DOMContentLoaded', () => {
     if (Math.abs(x - chatPress.x) > 10 || Math.abs(y - chatPress.y) > 10) cancelChatPhotoPress();
   }
 
+  /** 길게 눌러 시트가 막 열렸으면 그 직후의 click 은 삼킨다(저장 시트 위로 사진이 열리지 않게). */
+  function chatPressJustFired() {
+    return Date.now() - (chatPress.firedAt || 0) < 700;
+  }
+
   /** 저장 확인 시트 — '사진 저장' · '닫기'(각 44px). */
   function openChatPhotoSheet(setId, at) {
     const list = (ui.chatPhotoSets || {})[setId];
     const photo = list && list[Number(at) || 0];
     if (!el.chatPhotoSheet || !photo) return;
     chatPhotoSheetTarget = { url: photo.url, name: photo.name, index: Number(at) || 0 };
+    el.chatPhotoSheet.hidden = false;
+    document.body.classList.add('chat-sheet-open');
+    if (el.chatPhotoSheetSave) el.chatPhotoSheetSave.focus();
+  }
+
+  /** v40.6 — 모아 보기(사진 탭) 사진 하나의 저장 확인 시트. */
+  function openChatMediaPhotoSheet(index) {
+    const photos = (chatMedia.data || {}).photos || [];
+    const at = Math.max(0, Math.min(photos.length - 1, Number(index) || 0));
+    const photo = photos[at];
+    if (!el.chatPhotoSheet || !photo || !photo.url) return;
+    chatPhotoSheetTarget = { url: photo.url, name: photo.name || '사진', index: photos.length > 1 ? at : null };
     el.chatPhotoSheet.hidden = false;
     document.body.classList.add('chat-sheet-open');
     if (el.chatPhotoSheetSave) el.chatPhotoSheetSave.focus();
@@ -15359,7 +15856,7 @@ document.addEventListener('DOMContentLoaded', () => {
           ${escapeHtml(room.partnerAvatarText || room.partnerName.charAt(0))}
         </span>`;
       return `${divider}
-        <div class="chat-msg ${mine ? 'mine' : 'them'} ${msg.failed ? 'is-failed' : ''}">
+        <div class="chat-msg ${mine ? 'mine' : 'them'} ${msg.failed ? 'is-failed' : ''}" data-chat-msg-id="${escapeHtml(msg.id)}">
           ${avatar}
           ${chatBubbleHTML(msg)}
           ${msg.failed ? `<button class="chat-resend" type="button" data-resend-dm="${escapeHtml(msg.id)}"
@@ -15538,9 +16035,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     const chatPhoto = chatPhotoAt(e.target);
     if (chatPhoto) {
+      if (chatPressJustFired()) return;
       e.preventDefault();
       e.stopPropagation();
-      openChatPhotoSet(chatPhoto.setId, chatPhoto.at);
+      if (chatPhoto.kind === 'media') openChatMediaPhoto(chatPhoto.at);
+      else openChatPhotoSet(chatPhoto.setId, chatPhoto.at);
       return;
     }
     const btn = e.target.closest('[data-resend-dm]');
@@ -15565,7 +16064,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const photo = chatPhotoAt(e.target);
       if (!photo) return;
       e.preventDefault();
-      openChatPhotoSheet(photo.setId, photo.at);
+      if (photo.kind === 'media') openChatMediaPhotoSheet(photo.at);
+      else openChatPhotoSheet(photo.setId, photo.at);
     });
   }
 
@@ -22588,9 +23088,11 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   /**
-   * v40.1 (38일차 · Sprint 38) — 모임 전용 사진 여러 장(최대 4장) 고르기·순서·지우기.
-   *  · 첫 장이 그 모임의 **대표 사진**(피드·멤버·채팅·내정보)이다.
-   *  · ↑↓ 대신 앞뒤 화살표로 옮긴다(손가락 44px) — 첫 칸으로 보내면 바로 대표가 된다.
+   * v40.6 (43일차 · Sprint 43) — 모임 전용 사진 순서를 **끌어서** 바꾼다.
+   *  · 첫 장이 대표 사진. 끌어 놓으면 그 자리에서 모델 순서가 바뀌고(설명도 사진을 따라간다)
+   *    화면을 다시 그린다. 저장하면 `group_members.data.photos` 로 함께 올라간다.
+   *  · 손가락·마우스 모두 같은 포인터 사건으로 · 320px 에서도 두 칸이 손가락에 들어온다.
+   *  · 보조기기·키보드: 칸에 포커스하고 화살표 키로 한 칸씩 옮긴다.
    */
   function renderGroupProfilePhotos() {
     const photos = gpPhotos();
@@ -22600,21 +23102,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const hint = gpNode('gp-photo-hint');
     if (hint) {
       hint.textContent = photos.length
-        ? (photos.length === 1 ? '이 사진이 이 모임의 대표 사진이에요.' : '첫 번째 사진이 이 모임의 대표 사진이에요.')
+        ? (photos.length === 1 ? '이 사진이 이 모임의 대표 사진이에요.' : '끌어서 순서를 바꿀 수 있어요 · 첫 번째 사진이 이 모임의 대표 사진이에요.')
         : '첫 번째 사진이 이 모임의 대표 사진이 돼요.';
     }
     if (!grid) return;
     const cells = photos.map((p, i) => `
-      <div class="gp-photo-cell ${i === 0 ? 'is-cover' : ''}" data-gp-photo-index="${i}">
+      <div class="gp-photo-cell ${i === 0 ? 'is-cover' : ''}" data-gp-photo-index="${i}" tabindex="0" role="listitem"
+           aria-label="${i + 1}번째 사진 · 끌어서 순서 바꾸기 (화살표 키로도 옮길 수 있어요)">
         <span class="gp-photo-thumb"><img src="${escapeHtml(p.url)}" alt="" decoding="async"></span>
         <span class="gp-photo-badge">${i === 0 ? '대표' : i + 1}</span>
+        <span class="gp-photo-grip" aria-hidden="true">${ic('menu')}</span>
         <span class="gp-photo-acts">
-          <button class="gp-photo-btn" type="button" data-gp-photo-move="${i}" data-gp-dir="-1"
-                  aria-label="${i + 1}번째 사진 앞으로 옮기기" ${i === 0 ? 'disabled aria-disabled="true"' : ''}>&lsaquo;</button>
-          <button class="gp-photo-btn" type="button" data-gp-photo-move="${i}" data-gp-dir="1"
-                  aria-label="${i + 1}번째 사진 뒤로 옮기기" ${i === photos.length - 1 ? 'disabled aria-disabled="true"' : ''}>&rsaquo;</button>
           <button class="gp-photo-btn is-danger" type="button" data-gp-photo-remove="${i}"
-                  aria-label="${i + 1}번째 사진 빼기">&times;</button>
+                  aria-label="${i + 1}번째 사진 빼기">사진 빼기</button>
         </span>
         <input class="gp-photo-caption" type="text" maxlength="40" value="${escapeHtml(p.caption || '')}"
                data-gp-photo-caption="${i}" placeholder="한 줄 설명 (선택)"
@@ -22851,19 +23351,6 @@ document.addEventListener('DOMContentLoaded', () => {
       if (input) input.click();
       return;
     }
-    const move = e.target.closest('[data-gp-photo-move]');
-    if (move) {
-      const from = Number(move.dataset.gpPhotoMove);
-      const to = from + Number(move.dataset.gpDir || 0);
-      const photos = gpPhotos();
-      if (!Number.isInteger(from) || !Number.isInteger(to) || to < 0 || to >= photos.length) return;
-      const [moved] = photos.splice(from, 1);
-      photos.splice(to, 0, moved);
-      gpSyncDerived();
-      renderGroupProfileModal();
-      if (navigator.vibrate) navigator.vibrate(6);
-      return;
-    }
     const remove = e.target.closest('[data-gp-photo-remove]');
     if (remove) {
       const i = Number(remove.dataset.gpPhotoRemove);
@@ -22874,6 +23361,124 @@ document.addEventListener('DOMContentLoaded', () => {
       showToast('사진을 뺐어요 · 저장하면 반영돼요', 'info');
     }
   });
+
+  /* v40.6 — 모임 사진 순서: 포인터로 끌어 놓기(손가락·마우스 공통) + 키보드 화살표.
+     그리드가 다시 그려져도 듣는 곳은 #gp-photo-grid 하나라 그대로 산다. */
+  const gpDrag = { active: false, from: -1, to: -1, pointerId: null, x: 0, y: 0, moved: false, cell: null, grid: null };
+
+  function gpReorder(from, to) {
+    const photos = gpPhotos();
+    if (!Number.isInteger(from) || !Number.isInteger(to)) return false;
+    if (from === to || from < 0 || to < 0 || from >= photos.length || to >= photos.length) return false;
+    const [moved] = photos.splice(from, 1);
+    photos.splice(to, 0, moved);
+    gpSyncDerived();
+    renderGroupProfileModal();
+    if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(6);
+    showToast(to === 0 ? '이 사진을 이 모임의 대표 사진으로 옮겼어요' : `사진을 ${to + 1}번째로 옮겼어요`, 'info');
+    return true;
+  }
+
+  function gpClearDropHint() {
+    const grid = gpNode('gp-photo-grid');
+    if (!grid) return;
+    grid.querySelectorAll('.gp-photo-cell.is-drop').forEach((n) => n.classList.remove('is-drop'));
+  }
+
+  function gpEndDrag(commit) {
+    if (!gpDrag.active) return;
+    const cell = gpDrag.cell;
+    const grid = gpDrag.grid;
+    const from = gpDrag.from;
+    const to = gpDrag.to;
+    const moved = gpDrag.moved;
+    try { if (grid && gpDrag.pointerId != null) grid.releasePointerCapture(gpDrag.pointerId); } catch (err) { /* 이미 풀렸다 */ }
+    if (cell) {
+      cell.classList.remove('is-dragging');
+      cell.style.transform = '';
+      cell.style.pointerEvents = '';
+      cell.style.zIndex = '';
+    }
+    gpClearDropHint();
+    gpDrag.active = false;
+    gpDrag.from = -1;
+    gpDrag.to = -1;
+    gpDrag.pointerId = null;
+    gpDrag.cell = null;
+    gpDrag.grid = null;
+    gpDrag.moved = false;
+    if (commit && moved && to >= 0 && to !== from) gpReorder(from, to);
+  }
+
+  const gpGridNode = gpNode('gp-photo-grid');
+  if (gpGridNode) {
+    gpGridNode.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (e.target.closest('button, input, textarea, a')) return;
+      const cell = e.target.closest('.gp-photo-cell');
+      if (!cell) return;
+      const from = Number(cell.dataset.gpPhotoIndex);
+      if (!Number.isInteger(from) || from < 0) return;
+      gpDrag.active = true;
+      gpDrag.from = from;
+      gpDrag.to = from;
+      gpDrag.pointerId = e.pointerId;
+      gpDrag.x = e.clientX;
+      gpDrag.y = e.clientY;
+      gpDrag.moved = false;
+      gpDrag.cell = cell;
+      gpDrag.grid = gpGridNode;
+      try { gpGridNode.setPointerCapture(e.pointerId); } catch (err) { /* 캡처가 안 되어도 아래는 돈다 */ }
+      cell.classList.add('is-dragging');
+      /* 끌고 있는 칸이 손가락 밑에서 대상 칸을 가리지 않게(아래 칸을 찾아야 한다). */
+      cell.style.pointerEvents = 'none';
+      cell.style.zIndex = '3';
+    });
+    gpGridNode.addEventListener('pointermove', (e) => {
+      if (!gpDrag.active || e.pointerId !== gpDrag.pointerId) return;
+      const dx = e.clientX - gpDrag.x;
+      const dy = e.clientY - gpDrag.y;
+      if (!gpDrag.moved && Math.hypot(dx, dy) < 6) return;
+      gpDrag.moved = true;
+      gpDrag.cell.style.transform = `translate(${dx}px, ${dy}px)`;
+      const under = document.elementFromPoint(e.clientX, e.clientY);
+      const target = under && under.closest ? under.closest('.gp-photo-cell') : null;
+      gpClearDropHint();
+      if (target && target !== gpDrag.cell) {
+        const to = Number(target.dataset.gpPhotoIndex);
+        if (Number.isInteger(to)) {
+          gpDrag.to = to;
+          target.classList.add('is-drop');
+        }
+      } else {
+        gpDrag.to = gpDrag.from;
+      }
+    });
+    const gpFinish = (e) => {
+      if (!gpDrag.active || (e.pointerId != null && e.pointerId !== gpDrag.pointerId)) return;
+      gpEndDrag(true);
+    };
+    gpGridNode.addEventListener('pointerup', gpFinish);
+    gpGridNode.addEventListener('pointercancel', () => gpEndDrag(false));
+    gpGridNode.addEventListener('pointerleave', () => { if (gpDrag.active && !gpDrag.moved) gpEndDrag(false); });
+    /* 키보드 — 칸에 포커스하고 화살표로 한 칸씩. (Tab 으로 칸에 닿는다) */
+    gpGridNode.addEventListener('keydown', (e) => {
+      const cell = e.target.closest('.gp-photo-cell');
+      if (!cell) return;
+      const from = Number(cell.dataset.gpPhotoIndex);
+      const dir = (e.key === 'ArrowRight' || e.key === 'ArrowDown') ? 1
+        : (e.key === 'ArrowLeft' || e.key === 'ArrowUp') ? -1 : 0;
+      if (!dir || !Number.isInteger(from)) return;
+      e.preventDefault();
+      const to = from + dir;
+      if (to < 0 || to >= gpPhotos().length) return;
+      if (!gpReorder(from, to)) return;
+      setTimeout(() => {
+        const next = document.querySelector(`#gp-photo-grid [data-gp-photo-index="${to}"]`);
+        if (next) next.focus();
+      }, 0);
+    });
+  }
 
   /* v40.5 — 사진별 한 줄 설명은 입력하는 동안 목록을 다시 그리지 않는다(커서·포커스가 날아간다).
      모델(`ui.gp.photos[i].caption`)만 고치고, 저장할 때 함께 넘긴다. */
@@ -23671,7 +24276,7 @@ document.addEventListener('DOMContentLoaded', () => {
     renderHome, switchHomeGroup, goGroupFeed,
     setHomeView: (v) => { ui.homeView = v; renderHomeFeed(homeGroup()); },
     setHomeTag: (t) => { ui.homeTag = t || null; renderHomeFeed(homeGroup()); },
-    openGroupChat, closeGroupChat, renderGroupChatMessages, sendGroupChatMessage,
+    openGroupChat, closeGroupChat, renderGroupChatMessages, renderChatMessages, sendGroupChatMessage,
     /* v40.3 — 채팅 사진·파일 첨부(검사·미리보기에서 같은 함수를 본다) */
     clearChatAttachment, renderChatAttachTray, openChatPhoto: openChatPhotoLightbox,
     getChatAttachState: () => {
@@ -23713,12 +24318,14 @@ document.addEventListener('DOMContentLoaded', () => {
     /* v40.4 — 사진 저장 · PDF 첫 쪽 · 다중 첨부(검사·미리보기에서 같은 함수를 본다) */
     openChatPhotoSet: (setId, at) => openChatPhotoSet(setId, at),
     openChatPhotoSheet: (setId, at) => openChatPhotoSheet(setId, at),
+    openChatMediaPhotoSheet: (at) => openChatMediaPhotoSheet(at),
     closeChatPhotoSheet,
     saveChatPhoto,
     getChatPhotoSheetState: () => ({
       open: !!(el.chatPhotoSheet && !el.chatPhotoSheet.hidden),
       saveH: el.chatPhotoSheetSave ? Math.round(el.chatPhotoSheetSave.getBoundingClientRect().height) : 0,
-      cancelH: el.chatPhotoSheetCancel ? Math.round(el.chatPhotoSheetCancel.getBoundingClientRect().height) : 0
+      cancelH: el.chatPhotoSheetCancel ? Math.round(el.chatPhotoSheetCancel.getBoundingClientRect().height) : 0,
+      target: chatPhotoSheetTarget ? { name: chatPhotoSheetTarget.name, index: chatPhotoSheetTarget.index, len: String(chatPhotoSheetTarget.url || '').length } : null
     }),
     getChatPhotoSets: () => Object.keys(ui.chatPhotoSets || {}).map((k) => ({ id: k, n: (ui.chatPhotoSets[k] || []).length })),
     hydrateChatFilePreviews,
@@ -23728,6 +24335,74 @@ document.addEventListener('DOMContentLoaded', () => {
     closeChatMedia: closeChatMediaSheet,
     setChatMediaTab: (tab) => setChatMediaTab(tab),
     openChatMediaPhoto: (i) => openChatMediaPhoto(i),
+    /* v40.6 — 채팅 검색 · 사진 자르기·회전 */
+    openChatSearch, closeChatSearch, focusChatMessage,
+    getChatSearchState: () => ({
+      open: !!(el.chatSearchSheet && !el.chatSearchSheet.hidden),
+      scope: chatSearch.scope,
+      query: chatSearch.query, from: chatSearch.from, to: chatSearch.to,
+      photosOnly: chatSearch.photosOnly,
+      count: (chatSearch.rows || []).length,
+      countText: el.chatSearchCount ? el.chatSearchCount.textContent : '',
+      results: el.chatSearchResults ? el.chatSearchResults.querySelectorAll('[data-chat-search-hit]').length : 0,
+      rows: (chatSearch.rows || []).map((r) => ({ id: r.id, text: r.text, at: r.at, hasPhoto: r.hasPhoto, from: r.from })),
+      inputBox: el.chatSearchInput ? (() => { const x = el.chatSearchInput.getBoundingClientRect(); return { w: Math.round(x.width), h: Math.round(x.height) }; })() : null
+    }),
+    setChatSearch: (patch) => {
+      const p = patch || {};
+      if (p.query !== undefined) { chatSearch.query = String(p.query); if (el.chatSearchInput) el.chatSearchInput.value = chatSearch.query; }
+      if (p.from !== undefined) { chatSearch.from = String(p.from || ''); if (el.chatSearchFrom) el.chatSearchFrom.value = chatSearch.from; }
+      if (p.to !== undefined) { chatSearch.to = String(p.to || ''); if (el.chatSearchTo) el.chatSearchTo.value = chatSearch.to; }
+      if (p.photosOnly !== undefined) { chatSearch.photosOnly = !!p.photosOnly; if (el.chatSearchPhotos) el.chatSearchPhotos.checked = chatSearch.photosOnly; }
+      runChatSearch();
+      return { ok: true };
+    },
+    getChatCropState: () => ({
+      open: !!chatCrop.open,
+      step: el.chatCropStep ? el.chatCropStep.textContent : '',
+      rect: { ...chatCrop.rect },
+      imgLen: el.chatCropImg ? String(el.chatCropImg.getAttribute('src') || '').length : 0,
+      natural: el.chatCropImg ? { w: el.chatCropImg.naturalWidth, h: el.chatCropImg.naturalHeight } : null,
+      frame: { w: chatCrop.frameW, h: chatCrop.frameH },
+      skipAllHidden: el.chatCropSkipAll ? el.chatCropSkipAll.hidden : null,
+      buttons: [el.chatCropRotate, el.chatCropReset, el.chatCropSkip, el.chatCropApply, el.chatCropClose, el.chatCropPrev, el.chatCropNext].map((n) => {
+        if (!n) return null;
+        const r = n.getBoundingClientRect();
+        return { w: Math.round(r.width), h: Math.round(r.height), disabled: !!n.disabled };
+      })
+    }),
+    setChatCropRect: (r) => {
+      if (!chatCrop.open || !r) return { ok: false };
+      chatCrop.rect = {
+        x: Math.max(0, Math.min(1, Number(r.x) || 0)),
+        y: Math.max(0, Math.min(1, Number(r.y) || 0)),
+        w: Math.max(CHAT_CROP_MIN, Math.min(1, Number(r.w) || 1)),
+        h: Math.max(CHAT_CROP_MIN, Math.min(1, Number(r.h) || 1))
+      };
+      chatCrop.rect.w = Math.min(chatCrop.rect.w, 1 - chatCrop.rect.x);
+      chatCrop.rect.h = Math.min(chatCrop.rect.h, 1 - chatCrop.rect.y);
+      paintChatCropRect();
+      return { ok: true, rect: { ...chatCrop.rect } };
+    },
+    rotateChatCrop: rotateChatCrop90,
+    applyChatCrop,
+    cancelChatCrop: () => finishChatPhotoEditor(),
+    skipAllChatCrop: () => finishChatPhotoEditor(),
+    getChatEditState: () => ({
+      editorOpen: !!chatCrop.open,
+      at: chatCrop.at,
+      total: chatCrop.list.length,
+      step: el.chatCropStep ? el.chatCropStep.textContent : '',
+      items: chatAttachItems().map((i) => ({ kind: i.kind, name: i.name, hasUrl: !!i.url, uploading: !!i.uploading, error: i.error || null, len: String(i.dataUrl || i.url || '').length, url: i.url || i.dataUrl || '' })),
+      trayCells: document.querySelectorAll('.chat-attach-cell').length,
+      editButton: (() => {
+        const n = document.querySelector('[data-chat-attach-edit]');
+        if (!n) return null;
+        const r = n.getBoundingClientRect();
+        return { w: Math.round(r.width), h: Math.round(r.height), text: n.textContent.trim() };
+      })()
+    }),
+    openChatAttachEditor: (i) => { openChatAttachPhotoEditor(i); },
     getChatMediaState: () => ({
       open: !!(el.chatMediaSheet && !el.chatMediaSheet.hidden),
       tab: chatMedia.tab,
@@ -23754,35 +24429,26 @@ document.addEventListener('DOMContentLoaded', () => {
         return { w: Math.round(r.width), h: Math.round(r.height) };
       })()
     }),
-    /** 파일 카드 한 장의 상태 — `1 / N` 배지·쪽 넘김 줄·누를 수 있는 단추 크기. */
+    /** 파일 카드 한 장의 상태 — `1 / N` 배지 · 카드 안에 쪽 넘김이 **없는지** · 첫 쪽 그림. */
     getChatFileCardState: (index) => {
       const cards = [...document.querySelectorAll('[data-chat-file]')];
       const card = cards[Number(index) || 0];
       if (!card) return null;
       const prev = card.querySelector('[data-pdf-preview]');
       const badge = card.querySelector('.chat-file-pages');
-      const pager = card.querySelector('[data-pdf-pager]');
-      const btns = [...card.querySelectorAll('[data-pdf-step]')].map((n) => {
-        const r = n.getBoundingClientRect();
-        return { w: Math.round(r.width), h: Math.round(r.height), disabled: n.disabled };
-      });
+      const pager = card.children.length > 2 ? { hidden: false } : null;
       const img = card.querySelector('.chat-file-preview-img');
       return {
         page: prev ? Number(prev.dataset.pdfPage) || 0 : 0,
         count: prev ? Number(prev.dataset.pdfCount) || 0 : 0,
         state: prev ? prev.dataset.pdfState : '',
         badge: badge ? badge.textContent : '',
+        pager: !!pager,
         pagerHidden: pager ? pager.hidden : null,
-        label: card.querySelector('[data-pdf-label]') ? card.querySelector('[data-pdf-label]').textContent : '',
-        buttons: btns,
+        buttons: [],
         hasImg: !!img, imgLen: img ? String(img.getAttribute('src') || '').length : 0,
         isPdfButton: !!(prev && prev.classList.contains('is-pdf'))
       };
-    },
-    stepChatFilePage: (index, dir) => {
-      const cards = [...document.querySelectorAll('[data-chat-file]')];
-      const card = cards[Number(index) || 0];
-      if (card) stepChatFilePage(card, Number(dir) || 1);
     },
     openPdfLightbox: (url, name, page, count) => openPdfLightbox(url, name, page, count),
     getPdfLightboxState: () => ({
@@ -23831,6 +24497,21 @@ document.addEventListener('DOMContentLoaded', () => {
     enterGroupSpace, exitGroupSpace, isGroupMode, renderGallery,
     /* v38.1 — 모임 전용 프로필 안내 · 다녀온 모임 기록 지우기 */
     openGroupProfileSetup: (gid) => openGroupProfileSetup(gid, { manual: true }),
+    gpReorder: (from, to) => gpReorder(from, to),
+    getGpDragState: () => ({
+      active: gpDrag.active, from: gpDrag.from, to: gpDrag.to, moved: gpDrag.moved,
+      pointerId: gpDrag.pointerId,
+      drop: [...document.querySelectorAll('#gp-photo-grid .gp-photo-cell.is-drop')].map((n) => Number(n.dataset.gpPhotoIndex)),
+      dragging: [...document.querySelectorAll('#gp-photo-grid .gp-photo-cell.is-dragging')].map((n) => Number(n.dataset.gpPhotoIndex))
+    }),
+    getGpPhotoLayout: () => [...document.querySelectorAll('#gp-photo-grid .gp-photo-cell')].map((n) => {
+      const r = n.getBoundingClientRect();
+      return {
+        i: Number(n.dataset.gpPhotoIndex),
+        x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height),
+        cover: n.classList.contains('is-cover')
+      };
+    }),
     getGroupProfileState: (gid) => ({
       open: !!(document.getElementById('group-profile-modal') || {}).classList?.contains('active'),
       groupId: ui.gp.groupId, photoUrl: ui.gp.photoUrl, photoPath: ui.gp.photoPath || null,

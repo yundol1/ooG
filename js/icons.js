@@ -69,6 +69,9 @@ window.OOGIcons = (function () {
     pushpin: '<path d="M12 14.6v6.2"/><path d="M8.2 4.4h7.6l-.9 5.4 3.1 2.2-.6 1.8H6.6l-.6-1.8 3.1-2.2z"/>',
     sliders: '<path d="M4 7.2h4.4M13.4 7.2H20M4 12h8.2M17.2 12H20M4 16.8h2.6M11.6 16.8H20"/><circle cx="10.9" cy="7.2" r="2.1"/><circle cx="14.6" cy="12" r="2.1"/><circle cx="8.9" cy="16.8" r="2.1"/>',
     calendar: '<rect x="4" y="5.6" width="16" height="14.4" rx="3"/><path d="M8.2 3.4v4.2M15.8 3.4v4.2M4 10.2h16"/>',
+    /* v40.6 — 사진 자르기·회전 */
+    rotate: '<path d="M20 11.4a8 8 0 1 0-2.2 5.6"/><path d="M20.2 5.4v5.8h-5.8"/>',
+    crop: '<path d="M7 3.4v13.6h13.6"/><path d="M3.4 7h13.6v13.6"/>',
     calendarWeek: '<rect x="4" y="5.6" width="16" height="14.4" rx="3"/><path d="M8.2 3.4v4.2M15.8 3.4v4.2M4 10.2h16"/><path d="M8 14h2.4M12.6 14H16M8 17.2h3.6"/>',
     clock: '<circle cx="12" cy="12" r="8.6"/><path d="M12 7.4V12l3.3 2.1"/>',
     hourglass: '<path d="M7.2 4.2h9.6M7.2 19.8h9.6"/><path d="M8.2 4.2v3.2c0 2 3.8 3.2 3.8 4.6s-3.8 2.6-3.8 4.6v3.2M15.8 4.2v3.2c0 2-3.8 3.2-3.8 4.6s3.8 2.6 3.8 4.6v3.2"/>',

@@ -33,7 +33,7 @@
   <!-- ===== PWA (Sprint 5) — 홈 화면에 추가 · 앱처럼 실행 ===== -->
   <link rel="manifest" href="manifest.json">
   <!-- v39.9 (#27907) — 기기에 남은 옛 JS 를 알아채기 위한 표식(version.json 과 짝) -->
-  <meta name="oog-version" content="v40.5">
+  <meta name="oog-version" content="v40.6">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -43,7 +43,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2310B981'/%3E%3Ctext x='32' y='42' font-family='sans-serif' font-size='30' font-weight='800' fill='white' text-anchor='middle'%3EooG%3C/text%3E%3C/svg%3E">
   <meta name="description" content="ooG(우그) - 취미로 이어지는 사람과 모임">
   <title>ooG(우그) - 취미로 이어지는 사람과 모임</title>
-  <link rel="stylesheet" href="css/style.css?v=40.5">
+  <link rel="stylesheet" href="css/style.css?v=40.6">
 </head>
 <body>
   <noscript>
@@ -1906,6 +1906,9 @@
             </div>
           </div>
           <button class="chat-profile-btn" id="btn-group-chat-info" type="button">모임 정보</button>
+          <button class="chat-search-btn icon-btn" id="btn-group-chat-search" type="button" aria-label="채팅 검색">
+            <span aria-hidden="true" data-oog-icon="search"></span>
+          </button>
           <button class="chat-media-btn icon-btn" id="btn-group-chat-media" type="button" aria-label="사진·파일 모아 보기">
             <span aria-hidden="true" data-oog-icon="grid"></span>
           </button>
@@ -1948,6 +1951,9 @@
           </div>
           <button class="chat-album-btn" id="btn-chat-album" type="button" aria-label="비밀앨범">
             <span aria-hidden="true" data-oog-icon="lock"></span>
+          </button>
+          <button class="chat-search-btn icon-btn" id="btn-chat-search" type="button" aria-label="채팅 검색">
+            <span aria-hidden="true" data-oog-icon="search"></span>
           </button>
           <button class="chat-media-btn icon-btn" id="btn-chat-media" type="button" aria-label="사진·파일 모아 보기">
             <span aria-hidden="true" data-oog-icon="grid"></span>
@@ -2152,7 +2158,7 @@
             <span class="gp-photos-title">이 모임에서 쓸 사진</span>
             <span class="gp-photos-count" id="gp-photo-count">0/4</span>
           </div>
-          <div class="gp-photo-grid" id="gp-photo-grid" role="group" aria-label="이 모임에서 쓸 사진 (최대 4장)"><!-- JS --></div>
+          <div class="gp-photo-grid" id="gp-photo-grid" role="list" aria-label="이 모임에서 쓸 사진 (최대 4장) · 끌어서 순서 바꾸기"><!-- JS --></div>
           <p class="gp-hint" id="gp-photo-hint">첫 번째 사진이 이 모임의 대표 사진이 돼요.</p>
         </div>
 
@@ -2436,12 +2442,95 @@
     </div>
   </div>
 
-  <script src="js/icons.js?v=40.5"></script>
-  <script src="js/store.js?v=40.5"></script>
-  <script src="js/api.js?v=40.5"></script>
-  <script src="js/cloud.js?v=40.5"></script>
+  <!-- ==================== v40.6 — 대화방 채팅 검색(날짜 · 사진만) ====================
+       단체방 · 일정 단톡방 · 1:1 세 입구가 같은 시트를 쓴다. 키워드·날짜(기간)·'사진만'으로 찾고,
+       결과를 누르면 그 말로 이동해 잠깐 강조한다. (안 읽은 대화 UI 는 두지 않는다.) -->
+  <div class="chat-search-sheet" id="chat-search-sheet" role="dialog" aria-modal="true" aria-label="채팅 검색" hidden>
+    <div class="chat-search-panel">
+      <header class="chat-search-head">
+        <div class="chat-search-headtext">
+          <span class="chat-search-title" id="chat-search-title">채팅 검색</span>
+          <span class="chat-search-scope" id="chat-search-scope">이 대화방</span>
+        </div>
+        <button class="chat-search-close" id="btn-chat-search-close" type="button" aria-label="검색 닫기">&times;</button>
+      </header>
+      <div class="chat-search-form">
+        <label class="chat-search-field">
+          <span class="chat-search-field-ic" aria-hidden="true" data-oog-icon="search"></span>
+          <input class="chat-search-input" id="chat-search-input" type="search" maxlength="100"
+                 placeholder="말이나 파일 이름으로 찾기" autocomplete="off" aria-label="검색어">
+        </label>
+        <div class="chat-search-dates">
+          <label class="chat-search-date">
+            <span>시작일</span>
+            <input id="chat-search-from" type="date" aria-label="시작일">
+          </label>
+          <span class="chat-search-date-dash" aria-hidden="true">~</span>
+          <label class="chat-search-date">
+            <span>끝날짜</span>
+            <input id="chat-search-to" type="date" aria-label="끝날짜">
+          </label>
+        </div>
+        <div class="chat-search-filters">
+          <div class="chat-search-quick" role="group" aria-label="빠른 기간">
+            <button class="chat-search-chip" type="button" data-chat-search-range="today">오늘</button>
+            <button class="chat-search-chip" type="button" data-chat-search-range="7">1주</button>
+            <button class="chat-search-chip" type="button" data-chat-search-range="30">1달</button>
+            <button class="chat-search-chip" type="button" data-chat-search-range="all">전체</button>
+          </div>
+          <label class="chat-search-photos">
+            <input class="chat-search-photos-input" id="chat-search-photos" type="checkbox">
+            <span>사진만</span>
+          </label>
+        </div>
+        <p class="chat-search-count" id="chat-search-count" role="status">찾은 대화 0개</p>
+      </div>
+      <div class="chat-search-results" id="chat-search-results" role="list" aria-label="검색 결과"><!-- JS --></div>
+    </div>
+  </div>
+
+  <!-- ==================== v40.6 — 사진 보내기 전 자르기·회전 편집 ====================
+       고른 사진을 90°씩 돌리고, 끌어서 자를 범위를 정해 실제 첨부로 보낸다(1440px 유지). -->
+  <div class="chat-crop" id="chat-crop" role="dialog" aria-modal="true" aria-label="사진 자르기·회전" hidden>
+    <div class="chat-crop-panel">
+      <header class="chat-crop-head">
+        <span class="chat-crop-title" id="chat-crop-title">사진 자르기 · 회전</span>
+        <button class="chat-crop-nav" id="btn-chat-crop-prev" type="button" aria-label="이전 사진 편집" disabled>&lsaquo;</button>
+        <span class="chat-crop-step" id="chat-crop-step">사진 1 / 1</span>
+        <button class="chat-crop-nav" id="btn-chat-crop-next" type="button" aria-label="다음 사진 편집" disabled>&rsaquo;</button>
+        <button class="chat-crop-close" id="btn-chat-crop-close" type="button" aria-label="편집 닫기">&times;</button>
+      </header>
+      <div class="chat-crop-stage" id="chat-crop-stage">
+        <div class="chat-crop-frame" id="chat-crop-frame">
+          <img class="chat-crop-img" id="chat-crop-img" alt="고른 사진" draggable="false">
+          <div class="chat-crop-rect" id="chat-crop-rect">
+            <span class="chat-crop-grid" aria-hidden="true"></span>
+            <span class="chat-crop-handle" data-crop-handle="nw" aria-hidden="true"></span>
+            <span class="chat-crop-handle" data-crop-handle="ne" aria-hidden="true"></span>
+            <span class="chat-crop-handle" data-crop-handle="sw" aria-hidden="true"></span>
+            <span class="chat-crop-handle" data-crop-handle="se" aria-hidden="true"></span>
+          </div>
+        </div>
+      </div>
+      <div class="chat-crop-actions">
+        <button class="chat-crop-btn" id="btn-chat-crop-rotate" type="button">
+          <span aria-hidden="true" data-oog-icon="rotate"></span><span>90° 돌리기</span>
+        </button>
+        <button class="chat-crop-btn" id="btn-chat-crop-reset" type="button">처음대로</button>
+        <button class="chat-crop-btn" id="btn-chat-crop-skip" type="button">그대로 쓰기</button>
+        <button class="chat-crop-btn primary" id="btn-chat-crop-apply" type="button">이대로 보내기</button>
+      </div>
+      <p class="chat-crop-hint">사진을 끌어 자를 위치를 옮기고, 네 모서리를 끌어 크기를 바꿔요.</p>
+      <button class="chat-crop-skipall" id="btn-chat-crop-skip-all" type="button" hidden>이번에 고른 사진 모두 그대로</button>
+    </div>
+  </div>
+
+  <script src="js/icons.js?v=40.6"></script>
+  <script src="js/store.js?v=40.6"></script>
+  <script src="js/api.js?v=40.6"></script>
+  <script src="js/cloud.js?v=40.6"></script>
   <!-- v40.5 — PDF 여러 쪽 미리보기(외부 라이브러리 없이 직접 그린다 · 번들에서도 그대로) -->
-  <script src="js/pdfmini.js?v=40.5"></script>
-  <script src="js/app.js?v=40.5"></script>
+  <script src="js/pdfmini.js?v=40.6"></script>
+  <script src="js/app.js?v=40.6"></script>
 </body>
 </html>

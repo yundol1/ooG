@@ -9080,6 +9080,72 @@ class Store {
     return { photos, files, count: photos.length + files.length };
   }
 
+  /**
+   * v40.6 (43일차) — 대화방 **채팅 검색**(단체방 · 일정 단톡방 · 1:1 공통).
+   *  · scope = { roomId } | { groupId } | { eventId } — 모아 보기와 같은 세 입구.
+   *  · query — 글자(말풍선 글·첨부 이름) 안에서 찾는다(대소문자 무시).
+   *  · from / to — `YYYY-MM-DD`(그 날 0시 ~ 그 날 23:59:59, 기기 시간대).
+   *  · photosOnly — 사진이 든 말만.
+   *  · 읽는 권한은 각 getter 가 지킨다(모임 단톡방은 멤버만 · 일정은 참석자만).
+   *  · 결과는 오래된 것부터 — 화면이 그대로 위→아래로 보여 준다.
+   */
+  searchChatMessages(scope, opts) {
+    const s = scope || {};
+    const o = opts || {};
+    let messages = [];
+    if (s.eventId) messages = this.getEventChatMessages(s.eventId);
+    else if (s.groupId) messages = this.getGroupChatMessages(s.groupId);
+    else if (s.roomId) messages = this.getChatMessages(s.roomId);
+    const dayStart = (v) => {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || ''));
+      if (!m) return null;
+      return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 0, 0, 0, 0).getTime();
+    };
+    const dayEnd = (v) => {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || ''));
+      if (!m) return null;
+      return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59, 59, 999).getTime();
+    };
+    const q = String(o.query || '').trim().toLowerCase();
+    const from = dayStart(o.from);
+    const to = dayEnd(o.to);
+    const photosOnly = !!o.photosOnly;
+    const me = this.currentUser || {};
+    const rows = messages.filter((msg) => {
+      if (!msg) return false;
+      const at = new Date(msg.at || 0).getTime();
+      if (from != null && at < from) return false;
+      if (to != null && at > to) return false;
+      const atts = chatMessageAttachments(msg);
+      if (photosOnly && !atts.some((a) => a.kind === 'photo')) return false;
+      if (q) {
+        const hay = [msg.text || '', ...atts.map((a) => a.name || '')].join(' ').toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    const list = rows.map((msg) => {
+      const atts = chatMessageAttachments(msg);
+      const firstPhoto = atts.find((a) => a.kind === 'photo') || null;
+      const authorName = msg.from === 'me'
+        ? (me.nickname || '나')
+        : String(msg.authorName || msg.partnerName || '');
+      return {
+        id: msg.id,
+        at: msg.at || null,
+        from: msg.from || 'them',
+        authorName,
+        text: String(msg.text || ''),
+        hasPhoto: !!firstPhoto,
+        photoUrl: firstPhoto ? firstPhoto.url : '',
+        files: atts.filter((a) => a.kind === 'file').map((a) => a.name || '파일'),
+        label: chatMessageLabel(msg)
+      };
+    });
+    list.sort((a, b) => new Date(a.at || 0).getTime() - new Date(b.at || 0).getTime());
+    return { rows: list, count: list.length, query: q, from: o.from || '', to: o.to || '', photosOnly };
+  }
+
   chatAttachmentLabel(att) {
     return chatAttachmentLabel(att);
   }
