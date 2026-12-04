@@ -29322,6 +29322,11 @@ body.ga-lb-open { overflow: hidden; }
   max-height: 280px;
   object-fit: cover;
   border-radius: 15px;
+  /* v40.6 — 길게 누르면 우리 저장 시트가 뜨도록 iOS 기본 이미지 메뉴를 막는다. */
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
 }
 .chat-bubble-text { display: block; }
 .chat-bubble.is-photo .chat-bubble-text,
@@ -29826,7 +29831,7 @@ body.chat-sheet-open { overflow: hidden; }
   background: var(--fill-subtle);
   cursor: zoom-in;
 }
-.chat-media-photo-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.chat-media-photo-img { width: 100%; height: 100%; object-fit: cover; display: block; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
 .chat-media-files { display: flex; flex-direction: column; gap: 8px; }
 .chat-media-file {
   display: flex;

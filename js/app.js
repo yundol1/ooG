@@ -10629,6 +10629,12 @@ document.addEventListener('DOMContentLoaded', () => {
       chatSearch.query = String(el.chatSearchInput.value || '');
       runChatSearch();
     });
+    el.chatSearchInput.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const first = el.chatSearchResults && el.chatSearchResults.querySelector('[data-chat-search-hit]');
+      if (first) first.click();
+    });
   }
   const syncSearchDates = () => {
     chatSearch.from = el.chatSearchFrom ? el.chatSearchFrom.value || '' : '';
@@ -10727,7 +10733,27 @@ document.addEventListener('DOMContentLoaded', () => {
       e.preventDefault();
       e.stopImmediatePropagation();
       finishChatPhotoEditor();
+      return;
     }
+    /* v40.6 — 키보드로도: R 90° 돌리기 · 화살표로 자를 범위 옮기기(Shift 5%). */
+    if (e.key === 'r' || e.key === 'R') {
+      e.preventDefault();
+      rotateChatCrop90();
+      return;
+    }
+    const step = e.shiftKey ? 0.05 : 0.02;
+    const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+    const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+    if (!dx && !dy) return;
+    e.preventDefault();
+    const r = chatCrop.rect;
+    chatCrop.rect = {
+      x: chatCropClamp(r.x + dx, 0, 1 - r.w),
+      y: chatCropClamp(r.y + dy, 0, 1 - r.h),
+      w: r.w,
+      h: r.h
+    };
+    paintChatCropRect();
   });
   if (el.gaLbPrev) el.gaLbPrev.addEventListener('click', () => stepGroupAlbum(-1));
   if (el.gaLbNext) el.gaLbNext.addEventListener('click', () => stepGroupAlbum(1));
