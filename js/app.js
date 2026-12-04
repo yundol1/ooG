@@ -15664,20 +15664,21 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
     node.innerHTML = rows.map((r) => {
-      const meta = [chatDayLabel(r.at), chatTimeLabel(r.at), r.from === 'me' ? '나' : r.authorName].filter(Boolean).join(' · ');
+      const when = [chatDayLabel(r.at), chatTimeLabel(r.at)].filter(Boolean).join(' · ');
+      const meta = [when, r.from === 'me' ? '나' : r.authorName].filter(Boolean).join(' · ');
       const preview = r.text
         ? escapeHtml(r.text.length > 80 ? `${r.text.slice(0, 80)}…` : r.text)
         : (r.files.length ? `파일 · ${escapeHtml(r.files[0])}` : (r.hasPhoto ? '사진' : ''));
       const thumb = r.photoUrl
         ? `<img class="chat-search-thumb-img" src="${escapeHtml(r.photoUrl)}" alt="" loading="lazy" decoding="async">`
-        : `<span class="chat-search-thumb-ic" aria-hidden="true">${ic(r.files.length ? 'file' : 'message')}</span>`;
+        : `<span class="chat-search-thumb-ic" aria-hidden="true">${ic(r.files.length ? 'file' : 'chat')}</span>`;
       return `<button class="chat-search-row" type="button" role="listitem" data-chat-search-hit="${escapeHtml(r.id)}"
                 aria-label="${escapeHtml(meta)} · ${preview || '대화'} 로 이동">
           <span class="chat-search-thumb${r.photoUrl ? ' is-photo' : ''}">${thumb}</span>
           <span class="chat-search-row-body">
             <span class="chat-search-row-top">
               <span class="chat-search-row-author">${escapeHtml(r.from === 'me' ? '나' : (r.authorName || '대화'))}</span>
-              <span class="chat-search-row-date">${escapeHtml(meta)}</span>
+              <span class="chat-search-row-date">${escapeHtml(when)}</span>
             </span>
             <span class="chat-search-row-text">${preview || '사진'}</span>
           </span>
