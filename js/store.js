@@ -167,7 +167,8 @@ const GROUP_STAFF_MAX = 3;
 /* v40.1 (38일차) — 모임 전용 프로필 사진은 최대 4장(바깥 공개 앨범과 같은 수). 첫 장이 대표. */
 const GROUP_PROFILE_PHOTO_MAX = 4;
 /* v40.5 (42일차) — 모임 전용 앨범 사진마다 붙이는 한 줄 설명(선택). */
-const GROUP_PROFILE_CAPTION_MAX = 40;
+/* v40.7 — 모임 앨범 사진 설명은 두 줄까지(80자). */
+const GROUP_PROFILE_CAPTION_MAX = 80;
 
 /* ==========================================================================
  * v40.3 (40일차 · Sprint 40) — 채팅방 사진·파일 첨부
@@ -9138,6 +9139,8 @@ class Store {
         text: String(msg.text || ''),
         hasPhoto: !!firstPhoto,
         photoUrl: firstPhoto ? firstPhoto.url : '',
+        /* v40.7 — 이 말에 든 사진 전부(검색 결과에서 '사진만 모아 보기'로 이어 간다). */
+        photos: atts.filter((a) => a.kind === 'photo').map((a) => ({ url: a.url, name: a.name || '사진' })),
         files: atts.filter((a) => a.kind === 'file').map((a) => a.name || '파일'),
         label: chatMessageLabel(msg)
       };
@@ -11825,6 +11828,31 @@ class Store {
     const roster = this.getGroupRoster(groupId, { viewerRole: 'owner' });
     const member = roster.members.find((m) => m.id === id);
     return this.normalizeGroupProfilePhotos((member && member.photos) || []);
+  }
+
+  /**
+   * v40.7 (44일차) — 모임 안에서 본 사진 한 장을 **그 모임의 대표 사진(첫 장)**으로 바로 지정한다.
+   *  · 모임 피드 글 상세의 사진·모임 앨범 크게 보기의 사진이 그대로 들어온다.
+   *  · 이미 앨범에 있는 사진이면 그 장을 맨 앞으로 옮기고(설명 유지), 새 사진이면 맨 앞에 넣는다.
+   *  · 첫 장이 대표라는 규칙(`photos[0]`)·4장 상한·저장 경로(`group_members.data.photos`)는 그대로다.
+   */
+  setGroupCoverPhoto(groupId, photo) {
+    if (!this.isGroupMember(groupId)) return { ok: false, reason: 'not_member' };
+    const one = this.normalizeGroupProfilePhotos(photo ? [photo] : [])[0];
+    if (!one) return { ok: false, reason: 'photo' };
+    const existing = this.getGroupProfilePhotos(groupId);
+    const had = existing.find((p) => p.url === one.url) || null;
+    /* 이미 앨범에 있던 사진이면 그 줄(설명)을 그대로 살려 맨 앞으로 옮긴다. */
+    const cover = had ? Object.assign({}, had, { path: had.path || one.path || null }) : one;
+    const photos = existing.filter((p) => p.url !== one.url);
+    photos.unshift(cover);
+    const res = this.updateGroupProfile(groupId, { photos });
+    if (res.ok) {
+      res.cover = cover;
+      res.moved = !!had;
+      res.photos = this.getGroupProfilePhotos(groupId);
+    }
+    return res;
   }
 
   /** 모임 전용 사진 순서 바꾸기 — 첫 장이 대표 사진이 된다. */
