@@ -33,7 +33,7 @@
   <!-- ===== PWA (Sprint 5) — 홈 화면에 추가 · 앱처럼 실행 ===== -->
   <link rel="manifest" href="manifest.json">
   <!-- v39.9 (#27907) — 기기에 남은 옛 JS 를 알아채기 위한 표식(version.json 과 짝) -->
-  <meta name="oog-version" content="v40.7">
+  <meta name="oog-version" content="v40.8">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -43,7 +43,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2310B981'/%3E%3Ctext x='32' y='42' font-family='sans-serif' font-size='30' font-weight='800' fill='white' text-anchor='middle'%3EooG%3C/text%3E%3C/svg%3E">
   <meta name="description" content="ooG(우그) - 취미로 이어지는 사람과 모임">
   <title>ooG(우그) - 취미로 이어지는 사람과 모임</title>
-  <link rel="stylesheet" href="css/style.css?v=40.7">
+  <link rel="stylesheet" href="css/style.css?v=40.8">
 </head>
 <body>
   <noscript>
@@ -2158,7 +2158,7 @@
             <span class="gp-photos-title">이 모임에서 쓸 사진</span>
             <span class="gp-photos-count" id="gp-photo-count">0/4</span>
           </div>
-          <div class="gp-photo-grid" id="gp-photo-grid" role="list" aria-label="이 모임에서 쓸 사진 (최대 4장) · 끌어서 순서 바꾸기"><!-- JS --></div>
+          <div class="gp-photo-grid" id="gp-photo-grid" role="list" data-no-sheet-pull="on" aria-label="이 모임에서 쓸 사진 (최대 4장) · 끌어서 순서 바꾸기"><!-- JS --></div>
           <p class="gp-hint" id="gp-photo-hint">첫 번째 사진이 이 모임의 대표 사진이 돼요.</p>
         </div>
 
@@ -2413,6 +2413,8 @@
     </div>
     <!-- v40.5 — 모임 전용 앨범 사진별 한 줄 설명 -->
     <p class="ga-lb-caption" id="ga-lb-caption" hidden></p>
+    <!-- v40.8 — 방금 바꾼 대표 사진을 한 번 되돌린다 -->
+    <button class="ga-lb-undo" id="ga-lb-undo" type="button" aria-label="방금 바꾼 대표 사진 되돌리기" hidden>대표 사진 되돌리기</button>
     <div class="ga-lb-dots" id="ga-lb-dots" role="tablist" aria-label="사진 고르기"><!-- JS --></div>
   </div>
 
@@ -2443,6 +2445,17 @@
       </div>
       <div class="chat-media-body" id="chat-media-body"><!-- JS --></div>
     </div>
+  </div>
+
+  <!-- ==================== v40.8 — 검색 결과 이동 막대 ====================
+       검색 결과를 눌러 대화방으로 오면 일치하는 모든 말풍선을 함께 표시하고,
+       여기서 이전/다음으로 옮겨 다니다 닫으면 원문으로 돌아간다. -->
+  <div class="chat-search-nav" id="chat-search-nav" role="region" aria-label="검색 결과 이동" hidden>
+    <span class="chat-search-nav-q" id="chat-search-nav-q">검색어</span>
+    <span class="chat-search-nav-count" id="chat-search-nav-count" role="status">1 / 1</span>
+    <button class="chat-search-nav-btn" id="btn-chat-search-prev" type="button" aria-label="이전 검색 결과">&lsaquo;</button>
+    <button class="chat-search-nav-btn" id="btn-chat-search-next" type="button" aria-label="다음 검색 결과">&rsaquo;</button>
+    <button class="chat-search-nav-close" id="btn-chat-search-nav-close" type="button" aria-label="검색 결과 표시 닫기">&times;</button>
   </div>
 
   <!-- ==================== v40.6 — 대화방 채팅 검색(날짜 · 사진만) ====================
@@ -2492,6 +2505,11 @@
           <span>사진 결과만 모아 보기</span>
           <span class="chat-search-photo-more-count" id="chat-search-photo-more-count">0</span>
         </button>
+        <!-- v40.8 — 최근 검색어(중복 없이 최대 8개 · 누르면 바로 재검색 · ×로 하나씩 지운다) -->
+        <div class="chat-search-recent" id="chat-search-recent" hidden>
+          <span class="chat-search-recent-title">최근 검색어</span>
+          <div class="chat-search-recent-chips" id="chat-search-recent-chips" role="group" aria-label="최근 검색어"></div>
+        </div>
       </div>
       <div class="chat-search-results" id="chat-search-results" role="group" aria-label="검색 결과"><!-- JS --></div>
     </div>
@@ -2526,6 +2544,13 @@
         <button class="chat-crop-ratio" type="button" data-crop-ratio="4:3" aria-pressed="false">4:3</button>
         <button class="chat-crop-ratio" type="button" data-crop-ratio="16:9" aria-pressed="false">16:9</button>
       </div>
+      <!-- v40.8 — 틀을 가운데로 · 비율 잠금/해제 · 편집 결과 크게 보기 -->
+      <div class="chat-crop-tools" role="group" aria-label="자르기 틀 도구">
+        <button class="chat-crop-tool" id="btn-chat-crop-center" type="button" aria-label="자를 틀을 사진 정중앙에 맞추기">가운데 맞춤</button>
+        <button class="chat-crop-tool" id="btn-chat-crop-lock" type="button" aria-pressed="true"
+                aria-label="자르기 비율 잠금 전환">비율 잠금</button>
+        <button class="chat-crop-tool" id="btn-chat-crop-big" type="button" aria-label="편집 결과 크게 보기">결과 크게 보기</button>
+      </div>
       <div class="chat-crop-actions">
         <button class="chat-crop-btn" id="btn-chat-crop-rotate" type="button">
           <span aria-hidden="true" data-oog-icon="rotate"></span><span>90° 돌리기</span>
@@ -2538,17 +2563,35 @@
         <button class="chat-crop-btn" id="btn-chat-crop-skip" type="button">그대로 쓰기</button>
         <button class="chat-crop-btn primary" id="btn-chat-crop-apply" type="button">이대로 보내기</button>
       </div>
-      <p class="chat-crop-hint">비율을 고르면 그 비율로 자르고, 좌우·상하로 뒤집을 수 있어요.</p>
+      <p class="chat-crop-hint">비율을 고르면 그 비율로 자르고, 잠금을 풀면 자유롭게 조절해요. 좌우·상하로 뒤집을 수도 있어요.</p>
       <button class="chat-crop-skipall" id="btn-chat-crop-skip-all" type="button" hidden>이번에 고른 사진 모두 그대로</button>
     </div>
   </div>
 
-  <script src="js/icons.js?v=40.7"></script>
-  <script src="js/store.js?v=40.7"></script>
-  <script src="js/api.js?v=40.7"></script>
-  <script src="js/cloud.js?v=40.7"></script>
+  <!-- v40.8 — 편집 결과 크게 보기(자른 결과를 한 단계 더 크게 확인) -->
+  <div class="chat-crop-preview" id="chat-crop-preview" role="dialog" aria-modal="true" aria-label="편집 결과 크게 보기" hidden>
+    <div class="chat-crop-preview-panel">
+      <header class="chat-crop-preview-head">
+        <span class="chat-crop-preview-title">편집 결과 크게 보기</span>
+        <span class="chat-crop-preview-dims" id="chat-crop-preview-dims">0 × 0</span>
+        <button class="chat-crop-preview-close" id="btn-chat-crop-preview-close" type="button" aria-label="미리보기 닫기">&times;</button>
+      </header>
+      <div class="chat-crop-preview-stage">
+        <img class="chat-crop-preview-img" id="chat-crop-preview-img" alt="편집 결과 미리보기" draggable="false">
+      </div>
+      <div class="chat-crop-preview-actions">
+        <button class="chat-crop-btn" id="btn-chat-crop-preview-back" type="button">계속 편집</button>
+        <button class="chat-crop-btn primary" id="btn-chat-crop-preview-apply" type="button">이대로 보내기</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/icons.js?v=40.8"></script>
+  <script src="js/store.js?v=40.8"></script>
+  <script src="js/api.js?v=40.8"></script>
+  <script src="js/cloud.js?v=40.8"></script>
   <!-- v40.5 — PDF 여러 쪽 미리보기(외부 라이브러리 없이 직접 그린다 · 번들에서도 그대로) -->
-  <script src="js/pdfmini.js?v=40.7"></script>
-  <script src="js/app.js?v=40.7"></script>
+  <script src="js/pdfmini.js?v=40.8"></script>
+  <script src="js/app.js?v=40.8"></script>
 </body>
 </html>

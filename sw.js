@@ -83,7 +83,7 @@
    스마일 입(초승달)만** 남는다(o 가 곧 입이 된다). 다시 튕겨 제자리에 서며 o 가 돌아와 'ooG' 완성.
    모션 1.2초 → 2.1초(75% 느리게) · 첫 화면 진입은 o 가 제자리에 서는 모션 끝 130ms 뒤(노출 2,230~2,430ms).
    (캐시 이름을 올려 옛 셸을 확실히 버린다.) */
-const CACHE_VERSION = 'oog-shell-v40-7';
+const CACHE_VERSION = 'oog-shell-v40-8';
 const SHELL_ASSETS = [
   './',
   './index.html',

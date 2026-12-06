@@ -30517,3 +30517,354 @@ body.chat-crop-open { overflow: hidden; }
   color: var(--text-sub);
   font-size: var(--fs-caption);
 }
+
+/* ==========================================================================
+   v40.8 (45일차 · Sprint 45)
+   ① 모임 앨범 — 사진 설명을 사진 아래 **전체 폭**으로 · 대표 사진 되돌리기
+   ② 채팅 검색 — 최근 검색어 · 여러 결과 함께 표시 · 이전/다음 막대
+   ③ 사진 편집 — 가운데 맞춤 · 비율 잠금/해제 · 결과 크게 보기
+   ========================================================================== */
+
+/* ① 모임 앨범 — 한 줄에 사진 하나, 설명은 그 아래 전체 폭 */
+.gp-photo-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.gp-photo-cell { touch-action: pan-y; }
+.gp-photo-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 8px;
+  min-width: 0;
+}
+.gp-photo-row .gp-photo-thumb {
+  flex: 0 0 auto;
+  width: 62px;
+  height: 62px;
+  aspect-ratio: auto;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--bg-subtle);
+}
+.gp-photo-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.gp-photo-meta .gp-photo-badge {
+  position: static;
+  align-self: flex-start;
+  min-width: 0;
+  height: 22px;
+  line-height: 22px;
+  padding: 0 8px;
+  background: var(--green-soft);
+  color: var(--green-text);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-label);
+}
+.gp-photo-cell.is-cover .gp-photo-meta .gp-photo-badge { background: #0A5C36; color: #FFFFFF; }
+.gp-photo-drag-hint {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-meta);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gp-photo-row .gp-photo-grip {
+  position: static;
+  flex: 0 0 auto;
+  background: transparent;
+  color: var(--text-muted);
+}
+.gp-photo-row .gp-photo-btn {
+  flex: 0 0 auto;
+  min-width: 44px;
+  min-height: 44px;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+}
+.gp-photo-row .gp-photo-btn:active { background: var(--fill-subtle); }
+.gp-photo-caption-wrap {
+  display: block;
+  min-width: 0;
+  border-top: 1px solid var(--divider);
+}
+.gp-photo-caption-label {
+  display: block;
+  padding: 7px 10px 0;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-meta);
+  color: var(--text-muted);
+}
+.gp-photo-cell .gp-photo-caption {
+  width: 100%;
+  min-height: 44px;
+  height: calc(2 * 1.25em + 16px);
+  padding: 6px 10px 8px;
+  border-top: 0;
+  background: var(--bg-base);
+  box-sizing: border-box;
+  resize: none;
+}
+
+/* 대표 사진 되돌리기 — 글 상세(44px) · 라이트박스(44px) */
+.post-detail-actions { flex-wrap: wrap; }
+.post-detail-cover-undo {
+  min-height: var(--tap);
+  height: var(--tap);
+  background: var(--bg-elevated);
+  border-color: var(--border);
+  color: var(--text-sub);
+  font-size: var(--fs-caption);
+}
+.ga-lb-undo {
+  display: block;
+  margin: 4px auto 0;
+  min-height: var(--tap);
+  height: var(--tap);
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  color: #FFFFFF;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-label);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38);
+  cursor: pointer;
+}
+.ga-lb-undo[hidden] { display: none; }
+.ga-lb-undo:active { background: rgba(255, 255, 255, 0.30); }
+
+/* ② 최근 검색어 — 칩 텍스트·× 각 44px */
+.chat-search-recent { margin-top: 10px; }
+.chat-search-recent[hidden] { display: none; }
+.chat-search-recent-title {
+  display: block;
+  margin-bottom: 6px;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-label);
+  color: var(--text-muted);
+}
+.chat-search-recent-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chat-search-recent-chip {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  overflow: hidden;
+}
+.chat-search-recent-text {
+  min-height: var(--tap);
+  max-width: 180px;
+  padding: 0 6px 0 13px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-label);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.chat-search-recent-del {
+  flex: 0 0 auto;
+  width: var(--tap);
+  min-height: var(--tap);
+  border: 0;
+  border-left: 1px solid var(--divider);
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+}
+.chat-search-recent-del:active { background: var(--fill-subtle); }
+
+/* 여러 결과 함께 표시 — 찾은 말 표시(노란 바탕)와 같은 계열의 테두리.
+   지금 보는 말은 진한 주황 테두리, 나머지는 옅은 테두리(초록 말풍선 위에서도 보이게). */
+.chat-msg.is-search-hit .chat-bubble-wrap { box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.55); border-radius: 14px; }
+.chat-msg.is-search-current .chat-bubble-wrap { box-shadow: 0 0 0 3px #B45309; }
+[data-theme="dark"] .chat-msg.is-search-hit .chat-bubble-wrap { box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.55); }
+[data-theme="dark"] .chat-msg.is-search-current .chat-bubble-wrap { box-shadow: 0 0 0 3px #FBBF24; }
+
+/* 검색 결과 이동 막대 */
+.chat-search-nav {
+  position: fixed;
+  left: 50%;
+  bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100vw - 16px);
+  padding: 4px 4px 4px 14px;
+  border-radius: 999px;
+  background: rgba(9, 20, 16, 0.985);
+  color: #F2FBF7;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34);
+}
+.chat-search-nav[hidden] { display: none; }
+.chat-search-nav-q {
+  max-width: 92px;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-meta);
+  color: #C9DDD4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chat-search-nav-count {
+  padding: 0 6px;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-label);
+  white-space: nowrap;
+}
+.chat-search-nav-btn,
+.chat-search-nav-close {
+  flex: 0 0 auto;
+  width: var(--tap);
+  height: var(--tap);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 999px;
+  background: #1B2A24;
+  color: #FFFFFF;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.chat-search-nav-close { margin-left: 2px; background: #26382F; }
+.chat-search-nav-btn:disabled { opacity: 0.34; cursor: default; }
+.chat-search-nav-btn:active:not(:disabled),
+.chat-search-nav-close:active { background: rgba(255, 255, 255, 0.26); }
+
+/* ③ 자르기 틀 도구 — 가운데 맞춤 · 비율 잠금 · 결과 크게 보기(각 44px) */
+.chat-crop-tools {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 6px;
+  padding: 8px 14px 0;
+}
+.chat-crop-tool {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--tap);
+  padding: 0 6px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #E7F2ED;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-label);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.chat-crop-tool.on,
+.chat-crop-tool[aria-pressed="true"] {
+  border-color: transparent;
+  background: #047857;
+  color: #FFFFFF;
+}
+.chat-crop-tool:active { background: rgba(255, 255, 255, 0.18); }
+
+/* 편집 결과 크게 보기 */
+.chat-crop-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 260;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  background: #05090C;
+  color: #F2FBF7;
+}
+.chat-crop-preview[hidden] { display: none; }
+.chat-crop-preview-panel {
+  width: 100%;
+  max-width: 520px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.chat-crop-preview-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.chat-crop-preview-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--fs-sub);
+  font-weight: var(--fw-label);
+  color: #F2FBF7;
+}
+.chat-crop-preview-dims {
+  flex: 0 0 auto;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-meta);
+  color: #C9DDD4;
+}
+.chat-crop-preview-close {
+  flex: 0 0 auto;
+  width: var(--tap);
+  height: var(--tap);
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #FFFFFF;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+.chat-crop-preview-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 180px;
+  max-height: 64vh;
+  padding: 8px;
+  border-radius: 14px;
+  background: #0A0F14;
+  overflow: hidden;
+}
+.chat-crop-preview-img {
+  width: 100%;
+  height: auto;
+  max-height: 60vh;
+  object-fit: contain;
+  border-radius: 6px;
+}
+.chat-crop-preview-actions {
+  display: flex;
+  gap: 8px;
+}
+.chat-crop-preview-actions .chat-crop-btn { flex: 1 1 0; }
+/* v40.8 — 좁은 320 에서도 자르기 머리말이 두 줄로 접히지 않게 */
+.chat-crop-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.chat-crop-preview-open { overflow: hidden; }
+
+@media (max-width: 360px) {
+  /* 좁은 화면에서 세 단추가 한 줄에 눌리지 않게 — 되돌리기는 한 줄을 다 쓴다. */
+  .post-detail-cover-undo { flex: 1 1 100%; }
+  .gp-photo-row { gap: 8px; }
+  .gp-photo-row .gp-photo-thumb { width: 54px; height: 54px; }
+  .gp-photo-drag-hint { display: none; }
+  .chat-search-nav-q { max-width: 64px; }
+}

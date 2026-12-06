@@ -11846,13 +11846,47 @@ class Store {
     const cover = had ? Object.assign({}, had, { path: had.path || one.path || null }) : one;
     const photos = existing.filter((p) => p.url !== one.url);
     photos.unshift(cover);
+    /* v40.8 — 바꾸기 **직전** 앨범 한 벌을 1단계 보관한다(되돌리기). 이미 첫 장이면 그대로 둔다. */
+    const unchanged = !!(had && existing[0] && existing[0].url === one.url);
+    const prev = unchanged ? null : existing.map((p) => Object.assign({}, p));
     const res = this.updateGroupProfile(groupId, { photos });
     if (res.ok) {
       res.cover = cover;
       res.moved = !!had;
       res.photos = this.getGroupProfilePhotos(groupId);
+      if (prev) {
+        if (!this.state.groupCoverUndo) this.state.groupCoverUndo = {};
+        this.state.groupCoverUndo[groupId] = { photos: prev, at: new Date().toISOString() };
+        this.saveState();
+        res.canUndo = true;
+      }
     }
     return res;
+  }
+
+  /**
+   * v40.8 (45일차 · Sprint 45) — 대표 사진을 바꾸기 직전의 앨범 한 벌(사진·순서·설명).
+   *  · 모임마다 **1단계만** 두고, 새로 바꾸면 그 이전 상태로 덮인다.
+   */
+  getGroupCoverUndo(groupId) {
+    const all = this.state.groupCoverUndo || {};
+    const row = all[groupId];
+    if (!row || !Array.isArray(row.photos) || !row.photos.length) return null;
+    const photos = this.normalizeGroupProfilePhotos(row.photos);
+    if (!photos.length) return null;
+    return { photos, at: row.at || null };
+  }
+
+  /** 대표 사진 바꾸기를 한 번 되돌린다 — 직전 앨범(순서·설명 포함)을 그대로 복원한다. */
+  undoGroupCoverPhoto(groupId) {
+    if (!this.isGroupMember(groupId)) return { ok: false, reason: 'not_member' };
+    const snap = this.getGroupCoverUndo(groupId);
+    if (!snap) return { ok: false, reason: 'no_undo' };
+    const res = this.updateGroupProfile(groupId, { photos: snap.photos });
+    if (!res.ok) return res;
+    if (this.state.groupCoverUndo) delete this.state.groupCoverUndo[groupId];
+    this.saveState();
+    return { ok: true, restored: true, photos: this.getGroupProfilePhotos(groupId) };
   }
 
   /** 모임 전용 사진 순서 바꾸기 — 첫 장이 대표 사진이 된다. */
