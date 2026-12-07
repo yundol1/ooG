@@ -33,7 +33,7 @@
   <!-- ===== PWA (Sprint 5) — 홈 화면에 추가 · 앱처럼 실행 ===== -->
   <link rel="manifest" href="manifest.json">
   <!-- v39.9 (#27907) — 기기에 남은 옛 JS 를 알아채기 위한 표식(version.json 과 짝) -->
-  <meta name="oog-version" content="v40.8">
+  <meta name="oog-version" content="v40.9">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -43,7 +43,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2310B981'/%3E%3Ctext x='32' y='42' font-family='sans-serif' font-size='30' font-weight='800' fill='white' text-anchor='middle'%3EooG%3C/text%3E%3C/svg%3E">
   <meta name="description" content="ooG(우그) - 취미로 이어지는 사람과 모임">
   <title>ooG(우그) - 취미로 이어지는 사람과 모임</title>
-  <link rel="stylesheet" href="css/style.css?v=40.8">
+  <link rel="stylesheet" href="css/style.css?v=40.9">
 </head>
 <body>
   <noscript>
@@ -2159,6 +2159,8 @@
             <span class="gp-photos-count" id="gp-photo-count">0/4</span>
           </div>
           <div class="gp-photo-grid" id="gp-photo-grid" role="list" data-no-sheet-pull="on" aria-label="이 모임에서 쓸 사진 (최대 4장) · 끌어서 순서 바꾸기"><!-- JS --></div>
+          <!-- v40.9 (Sprint 46) — 사진별 설명은 썸네일 아래에 따로 모아 둔다. -->
+          <div class="gp-photo-captions" id="gp-photo-captions" role="group" aria-label="사진별 설명" hidden><!-- JS --></div>
           <p class="gp-hint" id="gp-photo-hint">첫 번째 사진이 이 모임의 대표 사진이 돼요.</p>
         </div>
 
@@ -2543,6 +2545,9 @@
         <button class="chat-crop-ratio" type="button" data-crop-ratio="1:1" aria-pressed="false">1:1</button>
         <button class="chat-crop-ratio" type="button" data-crop-ratio="4:3" aria-pressed="false">4:3</button>
         <button class="chat-crop-ratio" type="button" data-crop-ratio="16:9" aria-pressed="false">16:9</button>
+        <!-- v40.9 (Sprint 46) — 세로 비율 3:4 · 9:16 -->
+        <button class="chat-crop-ratio" type="button" data-crop-ratio="3:4" aria-pressed="false">3:4</button>
+        <button class="chat-crop-ratio" type="button" data-crop-ratio="9:16" aria-pressed="false">9:16</button>
       </div>
       <!-- v40.8 — 틀을 가운데로 · 비율 잠금/해제 · 편집 결과 크게 보기 -->
       <div class="chat-crop-tools" role="group" aria-label="자르기 틀 도구">
@@ -2586,12 +2591,12 @@
     </div>
   </div>
 
-  <script src="js/icons.js?v=40.8"></script>
-  <script src="js/store.js?v=40.8"></script>
-  <script src="js/api.js?v=40.8"></script>
-  <script src="js/cloud.js?v=40.8"></script>
+  <script src="js/icons.js?v=40.9"></script>
+  <script src="js/store.js?v=40.9"></script>
+  <script src="js/api.js?v=40.9"></script>
+  <script src="js/cloud.js?v=40.9"></script>
   <!-- v40.5 — PDF 여러 쪽 미리보기(외부 라이브러리 없이 직접 그린다 · 번들에서도 그대로) -->
-  <script src="js/pdfmini.js?v=40.8"></script>
-  <script src="js/app.js?v=40.8"></script>
+  <script src="js/pdfmini.js?v=40.9"></script>
+  <script src="js/app.js?v=40.9"></script>
 </body>
 </html>

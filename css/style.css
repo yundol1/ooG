@@ -30868,3 +30868,119 @@ body.chat-crop-preview-open { overflow: hidden; }
   .gp-photo-drag-hint { display: none; }
   .chat-search-nav-q { max-width: 64px; }
 }
+
+/* ==========================================================================
+   v40.9 (46일차 · Sprint 46)
+   ① 채팅 검색 — 최근 검색어 **방별 분리** · 결과 목록 '지금 보는 결과' 표시
+   ② 모임 앨범 — **썸네일 두 열 격자 + 설명 따로 모음**
+   ③ 사진 편집 — 세로 비율 **3:4 · 9:16** 칩 (여섯 칩이 320·390 모두 겹치지 않게 3+3)
+   ========================================================================== */
+
+/* ① 검색 결과 목록 — 지금 대화방에서 보고 있는 말과 같은 줄 */
+.chat-search-row.is-current {
+  background: var(--green-soft);
+  box-shadow: inset 3px 0 0 var(--green);
+}
+.chat-search-row.is-current .chat-search-row-author { color: var(--green-text); }
+.chat-search-now {
+  align-self: flex-start;
+  display: inline-block;
+  margin-top: 1px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--green-soft);
+  color: var(--green-text);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-label);
+  line-height: 20px;
+}
+[data-theme="dark"] .chat-search-now { background: rgba(16, 185, 129, 0.18); color: #A7F3D0; }
+
+/* ② 모임 앨범 — 위: 썸네일 두 열(번호 배지·끌기 손잡이·44px '사진 빼기') */
+.gp-photo-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.gp-photo-cell { touch-action: pan-y; }
+.gp-photo-cell .gp-photo-thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 0;
+  overflow: hidden;
+  background: var(--bg-subtle);
+}
+.gp-photo-cell .gp-photo-thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.gp-photo-cell > .gp-photo-btn {
+  flex: 0 0 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--tap);
+  height: var(--tap);
+  padding: 0 6px;
+  border: 0;
+  border-top: 1px solid var(--divider);
+  border-radius: 0;
+  background: var(--bg-elevated);
+  color: #B42318;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-label);
+  white-space: nowrap;
+}
+[data-theme="dark"] .gp-photo-cell > .gp-photo-btn { color: var(--red); }
+.gp-photo-cell > .gp-photo-btn:active { background: var(--fill-subtle); }
+.gp-photo-add { min-height: 132px; }
+
+/* ② 아래: 사진별 설명 따로 모음(각 두 줄 · 80자 · 입력 중 포커스/커서 유지) */
+.gp-photo-captions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+.gp-photo-captions[hidden] { display: none; }
+.gp-caption-row {
+  display: block;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--bg-base);
+}
+.gp-caption-row .gp-photo-caption-label {
+  display: block;
+  padding: 6px 10px 0;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-label);
+  color: var(--text-sub);
+}
+.gp-caption-row .gp-photo-caption {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  height: calc(2 * 1.25em + 14px);
+  margin: 0;
+  padding: 4px 10px 7px;
+  border: 0;
+  background: transparent;
+  color: var(--text-strong);
+  line-height: 1.25;
+  resize: none;
+  box-sizing: border-box;
+}
+.gp-caption-row .gp-photo-caption::placeholder { color: var(--text-muted); }
+.gp-caption-row .gp-photo-caption:focus { outline: none; box-shadow: inset 0 0 0 2px var(--green-text); }
+
+/* ③ 자르기 비율 칩 여섯 — 320 에서도 두 칸 반으로 눌리지 않게 3+3 으로 접는다 */
+.chat-crop-ratios { flex-wrap: wrap; }
+.chat-crop-ratios .chat-crop-ratio { flex: 1 1 calc(33.333% - 4px); }
+
+/* ① 최근 검색어 — 짧은 말도 손가락 폭 44px 을 지킨다(v40.9 실측 39px 보완). */
+.chat-search-recent-text { min-width: var(--tap); }
