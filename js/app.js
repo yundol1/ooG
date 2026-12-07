@@ -16379,6 +16379,8 @@ document.addEventListener('DOMContentLoaded', () => {
       });
       restoreChatMessageText(root);
     });
+    /* v40.9 — 검색 시트가 열린 채 30초가 지나면 목록의 '지금 보는 결과' 표시도 함께 걷는다. */
+    if (chatSearch.open) renderChatSearchResults();
   }
 
   function armChatSearchJumpTimer() {
