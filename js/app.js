@@ -16104,15 +16104,16 @@ document.addEventListener('DOMContentLoaded', () => {
     chatSearch.lastScope = scope;
     /* v40.9 — 결과 이동 막대(‹ ›)로 옮겨 다니다 다시 열면, 그때 보던 말과 같은 결과 목록을 다시 보여 준다.
        (목록의 '지금 보는 결과' 표시가 대화방에서 보고 있는 말풍선과 같아진다) */
-    const jumpQuery = (chatSearchJump.active && chatSearchJump.query) ? chatSearchJump.query : '';
+    const onJump = !!(chatSearchJump.active && chatSearchJump.query);
+    const jumpQuery = onJump ? chatSearchJump.query : '';
     chatSearch.query = jumpQuery;
-    chatSearch.from = '';
-    chatSearch.to = '';
-    chatSearch.photosOnly = false;
+    chatSearch.from = onJump ? (chatSearchJump.from || '') : '';
+    chatSearch.to = onJump ? (chatSearchJump.to || '') : '';
+    chatSearch.photosOnly = onJump ? !!chatSearchJump.photosOnly : false;
     if (el.chatSearchInput) el.chatSearchInput.value = jumpQuery;
-    if (el.chatSearchFrom) el.chatSearchFrom.value = '';
-    if (el.chatSearchTo) el.chatSearchTo.value = '';
-    if (el.chatSearchPhotos) el.chatSearchPhotos.checked = false;
+    if (el.chatSearchFrom) el.chatSearchFrom.value = chatSearch.from;
+    if (el.chatSearchTo) el.chatSearchTo.value = chatSearch.to;
+    if (el.chatSearchPhotos) el.chatSearchPhotos.checked = chatSearch.photosOnly;
     if (el.chatSearchTitle) el.chatSearchTitle.textContent = '채팅 검색';
     if (el.chatSearchScope) el.chatSearchScope.textContent = chatSearchScopeName();
     el.chatSearchSheet.hidden = false;
@@ -16332,7 +16333,7 @@ document.addEventListener('DOMContentLoaded', () => {
    *  · 닫기·대화방 닫기·30초 동안 손대지 않으면 원문으로 돌아온다.
    * ====================================================================== */
   const CHAT_SEARCH_JUMP_MS = 30000;
-  const chatSearchJump = { active: false, query: '', ids: [], at: -1, timer: null };
+  const chatSearchJump = { active: false, query: '', from: '', to: '', photosOnly: false, ids: [], at: -1, timer: null };
 
   function chatJumpRoot() {
     return ui.openRoomId ? el.chatMessages : el.groupChatMessages;
@@ -16366,6 +16367,9 @@ document.addEventListener('DOMContentLoaded', () => {
     chatSearchJump.ids = [];
     chatSearchJump.at = -1;
     chatSearchJump.query = '';
+    chatSearchJump.from = '';
+    chatSearchJump.to = '';
+    chatSearchJump.photosOnly = false;
     document.querySelectorAll('.chat-search-nav').forEach((n) => { n.hidden = true; });
     if (el.chatSearchNav) el.chatSearchNav.hidden = true;
     [el.chatMessages, el.groupChatMessages].forEach((root) => {
@@ -16418,6 +16422,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!ids.length) { focusChatMessage(startId, q); return false; }
     chatSearchJump.active = true;
     chatSearchJump.query = q;
+    /* v40.9 — 다시 열 때 같은 조건(기간·사진만)으로 목록을 되살린다. */
+    chatSearchJump.from = chatSearch.from || '';
+    chatSearchJump.to = chatSearch.to || '';
+    chatSearchJump.photosOnly = !!chatSearch.photosOnly;
     chatSearchJump.ids = ids;
     ids.forEach((id) => {
       const node = chatJumpNode(id);
