@@ -16232,6 +16232,8 @@ document.addEventListener('DOMContentLoaded', () => {
     renderChatSearchRecent();
     runChatSearch();
     paintChatSearchInbar();
+    /* 시트가 열리면 떠 있는 막대는 시트 안 막대로 바통을 넘긴다. */
+    if (el.chatSearchNav) el.chatSearchNav.hidden = true;
     /* 시트를 보는 동안은 결과 강조를 걷지 않는다. */
     clearTimeout(chatSearchJump.timer);
     chatSearchJump.timer = null;
@@ -16248,6 +16250,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.body.classList.remove('chat-search-open');
     paintChatSearchInbar();
     /* v40.10 — 시트를 닫으면 떠 있는 이동 막대로 이어지고, 무동작 30초는 여기서부터 센다. */
+    paintChatSearchJump();
     if (chatSearchJump.active && chatSearchJump.ids.length) armChatSearchJumpTimer();
   }
 
@@ -16471,7 +16474,8 @@ document.addEventListener('DOMContentLoaded', () => {
   function paintChatSearchJump() {
     if (!el.chatSearchNav) return;
     const total = chatSearchJump.ids.length;
-    const show = chatSearchJump.active && total > 0;
+    /* v40.10 — 검색 시트가 열려 있으면 시트 안 이동 막대만 쓴다(떠 있는 막대가 결과 목록을 가리지 않게). */
+    const show = chatSearchJump.active && total > 0 && !chatSearch.open;
     el.chatSearchNav.hidden = !show;
     paintChatSearchInbar();
     if (!show) return;
