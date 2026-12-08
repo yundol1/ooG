@@ -16262,6 +16262,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function runChatSearch() {
     if (!chatSearch.scope) return;
+    /* v40.10 — 찾는 조건이 바뀌면 예전 검색의 결과 이동(강조)은 걷는다.
+       (목록은 새 조건인데 막대만 예전 결과를 가리키던 것을 막는다) */
+    if (chatSearchJump.active) {
+      const same = String(chatSearchJump.query || '') === String(chatSearch.query || '')
+        && String(chatSearchJump.from || '') === String(chatSearch.from || '')
+        && String(chatSearchJump.to || '') === String(chatSearch.to || '')
+        && !!chatSearchJump.photosOnly === !!chatSearch.photosOnly;
+      if (!same) clearChatSearchJump();
+    }
     const res = store.searchChatMessages(chatSearch.scope, {
       query: chatSearch.query,
       from: chatSearch.from,
