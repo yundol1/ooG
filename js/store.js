@@ -9185,7 +9185,8 @@ class Store {
       }
     }
     const message = {
-      id: `msg_${Date.now()}`,
+      /* v40.10 — 같은 1/1000초에 두 통을 보내도 id 가 겹치지 않게(검색 이동이 겹친 id 를 하나로 보던 문제) */
+      id: `msg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
       from: 'me',
       text: body.slice(0, 500),
       at: new Date().toISOString()
@@ -9324,7 +9325,7 @@ class Store {
     if (!room) return null;
     if (!Array.isArray(room.messages)) room.messages = [];
     const message = {
-      id: `msg_${Date.now()}_r`,
+      id: `msg_${Date.now().toString(36)}_r${Math.random().toString(36).slice(2, 5)}`,
       from: 'them',
       text: this.buildChatReply(room),
       at: new Date().toISOString()
