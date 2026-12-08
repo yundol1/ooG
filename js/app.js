@@ -817,6 +817,14 @@ document.addEventListener('DOMContentLoaded', () => {
     gaLbCaption: $('#ga-lb-caption'),
     gaLbCover: $('#ga-lb-cover'),
     gaLbUndo: $('#ga-lb-undo'),
+    /* v40.10 — 크게 보기에서 사진 설명 바로 고치기 */
+    gaLbCaptionTools: $('#ga-lb-caption-tools'),
+    gaLbCaptionEdit: $('#btn-ga-lb-caption-edit'),
+    gaLbCaptionForm: $('#ga-lb-caption-form'),
+    gaLbCaptionInput: $('#ga-lb-caption-input'),
+    gaLbCaptionMax: $('#ga-lb-caption-max'),
+    gaLbCaptionSave: $('#btn-ga-lb-caption-save'),
+    gaLbCaptionCancel: $('#btn-ga-lb-caption-cancel'),
     chatPhotoSheet: $('#chat-photo-sheet'),
     chatPhotoSheetSave: $('#btn-chat-photo-save'),
     chatPhotoSheetCancel: $('#btn-chat-photo-cancel'),
@@ -845,6 +853,13 @@ document.addEventListener('DOMContentLoaded', () => {
     chatSearchPhotoMoreCount: $('#chat-search-photo-more-count'),
     chatSearchRecent: $('#chat-search-recent'),
     chatSearchRecentChips: $('#chat-search-recent-chips'),
+    chatSearchRecentCount: $('#chat-search-recent-count'),
+    chatSearchRecentClear: $('#btn-chat-search-recent-clear'),
+    chatSearchRecentToggle: $('#btn-chat-search-recent-toggle'),
+    chatSearchInbar: $('#chat-search-inbar'),
+    chatSearchInbarText: $('#chat-search-inbar-text'),
+    chatSearchInPrev: $('#btn-chat-search-in-prev'),
+    chatSearchInNext: $('#btn-chat-search-in-next'),
     chatSearchNav: $('#chat-search-nav'),
     chatSearchNavQ: $('#chat-search-nav-q'),
     chatSearchNavCount: $('#chat-search-nav-count'),
@@ -8751,7 +8766,7 @@ document.addEventListener('DOMContentLoaded', () => {
    *  · 개발자 도구(예시 데이터·초기화)는 ?dev=1 에서만 DOM 에 그린다.
    *  · 행 48px · 구분선 좌우 16px · 그룹 사이 16px · 카드 없이 (styles 34-5).
    * ======================================================================== */
-  const APP_VERSION = 'v40.9';
+  const APP_VERSION = 'v40.10';
 
   /* 지금 보고 있는 설정 화면 — 'main' | 'notif' | 'theme' */
   let settingsView = 'main';
@@ -10736,6 +10751,16 @@ document.addEventListener('DOMContentLoaded', () => {
       applyChatSearchRecent(chip.dataset.chatSearchRecent);
     });
   }
+  /* v40.10 — 최근 검색어 전체 지우기 · 접기/펴기 */
+  if (el.chatSearchRecentClear) el.chatSearchRecentClear.addEventListener('click', () => clearChatSearchRecentRoom());
+  if (el.chatSearchRecentToggle) {
+    el.chatSearchRecentToggle.addEventListener('click', () => {
+      setChatSearchRecentFolded(!chatSearchRecentFoldedLoad());
+    });
+  }
+  /* v40.10 — 검색 시트 안에서 바로 이전/다음 결과(시트를 닫지 않는다) */
+  if (el.chatSearchInPrev) el.chatSearchInPrev.addEventListener('click', () => stepChatSearchInSheet(-1));
+  if (el.chatSearchInNext) el.chatSearchInNext.addEventListener('click', () => stepChatSearchInSheet(1));
   /* v40.8 — 검색 결과 이동 막대(이전·다음·닫기) */
   if (el.chatSearchPrev) el.chatSearchPrev.addEventListener('click', () => goChatSearchJump(chatSearchJump.at - 1));
   if (el.chatSearchNext) el.chatSearchNext.addEventListener('click', () => goChatSearchJump(chatSearchJump.at + 1));
@@ -10768,6 +10793,28 @@ document.addEventListener('DOMContentLoaded', () => {
   if (el.gaLbCover) el.gaLbCover.addEventListener('click', setGroupCoverFromAlbum);
   /* v40.8 — 방금 바꾼 대표 사진 되돌리기 */
   if (el.gaLbUndo) el.gaLbUndo.addEventListener('click', () => undoGroupCover(albumLb.groupId));
+  /* v40.10 — 크게 보기에서 사진 설명 바로 고치기 */
+  if (el.gaLbCaptionEdit) el.gaLbCaptionEdit.addEventListener('click', startAlbumCaptionEdit);
+  if (el.gaLbCaptionCancel) el.gaLbCaptionCancel.addEventListener('click', cancelAlbumCaptionEdit);
+  if (el.gaLbCaptionSave) el.gaLbCaptionSave.addEventListener('click', saveAlbumCaptionEdit);
+  if (el.gaLbCaptionInput) {
+    el.gaLbCaptionInput.addEventListener('input', () => {
+      if (el.gaLbCaptionMax) el.gaLbCaptionMax.textContent = `${el.gaLbCaptionInput.value.length}/80`;
+    });
+    el.gaLbCaptionInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        cancelAlbumCaptionEdit();
+        return;
+      }
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        e.stopPropagation();
+        saveAlbumCaptionEdit();
+      }
+    });
+  }
   if (el.chatPhotoSheetSave) el.chatPhotoSheetSave.addEventListener('click', () => {
     const t = chatPhotoSheetTarget;
     closeChatPhotoSheet();
@@ -10868,6 +10915,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   document.addEventListener('keydown', (e) => {
     if (!isAlbumLightboxOpen()) return;
+    /* v40.10 — 설명을 고치는 중이면 Esc·화살표는 입력칸이 먼저 맡는다(사진이 넘어가거나 판이 닫히지 않게). */
+    if (albumLb.editingCaption) return;
     /* 이 판이 열려 있으면 Esc·화살표는 **이 판만** 맡는다(뒤의 대화방·모달까지 닫히지 않게). */
     if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeGroupAlbumLightbox(); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); stepGroupAlbum(-1); }
@@ -15929,23 +15978,33 @@ document.addEventListener('DOMContentLoaded', () => {
    * ====================================================================== */
   const CHAT_SEARCH_RECENT_KEY = 'oog.chatSearch.recent.v2';
   const CHAT_SEARCH_RECENT_LEGACY_KEY = 'oog.chatSearch.recent.v1';
+  /* v40.10 — 최근 검색어 영역을 접어 두었는지(기기마다 한 번 정하면 다음에도 그대로). */
+  const CHAT_SEARCH_RECENT_FOLD_KEY = 'oog.chatSearch.recent.folded';
   const CHAT_SEARCH_RECENT_GLOBAL = '_global';
   const CHAT_SEARCH_RECENT_MAX = 8;
   let chatSearchRecentMap = null;
   let chatSearchRecentLegacy = null;
+  let chatSearchRecentFolded = null;
 
   /** 지금 검색하는 대화방의 키 — 단체방 · 일정 단톡방 · 1:1 을 구분한다. */
   function chatRoomKey(scope) {
-    const s = scope || chatSearch.scope || chatSearch.lastScope || null;
+    const s = scope || null;
     if (s) {
       if (s.eventId) return `event:${s.eventId}`;
       if (s.groupId) return `group:${s.groupId}`;
       if (s.roomId) return `dm:${s.roomId}`;
     }
-    /* 아직 검색 시트를 열지 않았어도, 지금 열려 있는 대화방이 있으면 그 방으로 기억한다. */
+    /* v40.10 — 지금 열려 있는 대화방이 있으면 그것이 먼저다. 검색 시트를 닫은 뒤 다른 방으로
+       옮겨도 예전에 보던 방(lastScope)의 목록에 쌓이지 않게 한다. */
     if (ui.openEventChatId) return `event:${ui.openEventChatId}`;
     if (ui.openGroupChatId) return `group:${ui.openGroupChatId}`;
     if (ui.openRoomId) return `dm:${ui.openRoomId}`;
+    const last = chatSearch.scope || chatSearch.lastScope || null;
+    if (last) {
+      if (last.eventId) return `event:${last.eventId}`;
+      if (last.groupId) return `group:${last.groupId}`;
+      if (last.roomId) return `dm:${last.roomId}`;
+    }
     return '';
   }
 
@@ -16046,12 +16105,18 @@ document.addEventListener('DOMContentLoaded', () => {
     return true;
   }
 
-  /** 방 하나(또는 전체)의 최근 검색어를 비운다 — 방을 모르면 전부 비운다. */
+  /** 방 하나(또는 전체)의 최근 검색어를 비운다 — 방을 모르면 전부 비운다.
+   *  v40.10 — 방 하나를 비운 뒤 방별 기록이 하나도 남지 않으면 v40.8 공통 목록(v1)도 함께 비운다.
+   *  (그대로 두면 방별 기록이 없다는 이유로 공통 목록이 다시 올라와 '전체 지우기'가 되살아난다.) */
   function chatSearchRecentClear(key) {
     const map = chatSearchRecentMapLoad();
     const k = (key !== undefined ? String(key || '') : chatRoomKey()) || '';
     if (k) {
       delete map[k];
+      if (!Object.keys(map).length) {
+        chatSearchRecentLegacy = [];
+        try { window.localStorage.removeItem(CHAT_SEARCH_RECENT_LEGACY_KEY); } catch (e) { /* 이번 화면만 */ }
+      }
       chatSearchRecentSave();
     } else {
       chatSearchRecentMap = {};
@@ -16071,6 +16136,23 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!box || !chips) return;
     const list = chatSearchRecentLoad();
     box.hidden = !list.length;
+    if (!list.length) {
+      chips.innerHTML = '';
+      return;
+    }
+    /* v40.10 — 최근 검색어 접기/펴기(상태를 기억한다) · 이 방 것만 전체 지우기 */
+    const folded = chatSearchRecentFoldedLoad();
+    chips.hidden = folded;
+    if (el.chatSearchRecentCount) el.chatSearchRecentCount.textContent = String(list.length);
+    if (el.chatSearchRecentToggle) {
+      el.chatSearchRecentToggle.textContent = folded ? '펼치기' : '접기';
+      el.chatSearchRecentToggle.setAttribute('aria-expanded', folded ? 'false' : 'true');
+      el.chatSearchRecentToggle.setAttribute('aria-label',
+        folded ? `최근 검색어 ${list.length}개 펼치기` : '최근 검색어 접기');
+    }
+    if (el.chatSearchRecentClear) {
+      el.chatSearchRecentClear.setAttribute('aria-label', `이 대화방의 최근 검색어 ${list.length}개 전체 지우기`);
+    }
     chips.innerHTML = list.map((q, i) => `
       <span class="chat-search-recent-chip">
         <button class="chat-search-recent-text" type="button" data-chat-search-recent="${i}"
@@ -16078,6 +16160,35 @@ document.addEventListener('DOMContentLoaded', () => {
         <button class="chat-search-recent-del" type="button" data-chat-search-recent-del="${i}"
                 aria-label="${escapeHtml(q)} 최근 검색어 지우기">&times;</button>
       </span>`).join('');
+  }
+
+  /** v40.10 — 최근 검색어 영역의 접힘 상태(기기에 한 번 저장하면 다음에 열어도 그대로). */
+  function chatSearchRecentFoldedLoad() {
+    if (chatSearchRecentFolded !== null) return chatSearchRecentFolded;
+    try {
+      chatSearchRecentFolded = window.localStorage.getItem(CHAT_SEARCH_RECENT_FOLD_KEY) === '1';
+    } catch (e) { chatSearchRecentFolded = false; }
+    return chatSearchRecentFolded;
+  }
+
+  function setChatSearchRecentFolded(folded) {
+    chatSearchRecentFolded = !!folded;
+    try {
+      window.localStorage.setItem(CHAT_SEARCH_RECENT_FOLD_KEY, chatSearchRecentFolded ? '1' : '0');
+    } catch (e) { /* 저장을 막아 둔 브라우저에서는 이번 화면만 */ }
+    renderChatSearchRecent();
+    return chatSearchRecentFolded;
+  }
+
+  /** v40.10 — 지금 이 대화방의 최근 검색어만 한 번에 비운다(즉시 · 토스트로 알린다). */
+  function clearChatSearchRecentRoom() {
+    const key = chatRoomKey();
+    const had = chatSearchRecentLoad().length;
+    chatSearchRecentClear(key);
+    /* 입력 중인 말은 그대로 두고, 목록만 비운다. */
+    if (el.chatSearchRecent) el.chatSearchRecent.hidden = true;
+    if (had) showToast('이 대화방의 최근 검색어를 모두 지웠어요', 'info');
+    return { ok: true, cleared: had, key };
   }
 
   function applyChatSearchRecent(index) {
@@ -16120,6 +16231,10 @@ document.addEventListener('DOMContentLoaded', () => {
     document.body.classList.add('chat-search-open');
     renderChatSearchRecent();
     runChatSearch();
+    paintChatSearchInbar();
+    /* 시트를 보는 동안은 결과 강조를 걷지 않는다. */
+    clearTimeout(chatSearchJump.timer);
+    chatSearchJump.timer = null;
     setTimeout(() => el.chatSearchInput && el.chatSearchInput.focus({ preventScroll: true }), 60);
   }
 
@@ -16131,6 +16246,9 @@ document.addEventListener('DOMContentLoaded', () => {
     chatSearch.lastScope = chatSearch.scope || chatSearch.lastScope;
     chatSearch.scope = null;
     document.body.classList.remove('chat-search-open');
+    paintChatSearchInbar();
+    /* v40.10 — 시트를 닫으면 떠 있는 이동 막대로 이어지고, 무동작 30초는 여기서부터 센다. */
+    if (chatSearchJump.active && chatSearchJump.ids.length) armChatSearchJumpTimer();
   }
 
   function stampDate(d) {
@@ -16148,6 +16266,8 @@ document.addEventListener('DOMContentLoaded', () => {
       photosOnly: chatSearch.photosOnly
     });
     chatSearch.rows = res.rows || [];
+    /* 막대가 먼저 자리를 잡고, 그 다음 목록을 그려 '지금 보는 결과' 줄이 밀리지 않게 한다. */
+    paintChatSearchInbar();
     renderChatSearchResults();
   }
 
@@ -16353,6 +16473,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const total = chatSearchJump.ids.length;
     const show = chatSearchJump.active && total > 0;
     el.chatSearchNav.hidden = !show;
+    paintChatSearchInbar();
     if (!show) return;
     if (el.chatSearchNavQ) el.chatSearchNavQ.textContent = chatSearchJump.query ? `'${chatSearchJump.query}'` : '검색 결과';
     if (el.chatSearchNavCount) el.chatSearchNavCount.textContent = `${chatSearchJump.at + 1} / ${total}`;
@@ -16381,10 +16502,55 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     /* v40.9 — 검색 시트가 열린 채 30초가 지나면 목록의 '지금 보는 결과' 표시도 함께 걷는다. */
     if (chatSearch.open) renderChatSearchResults();
+    paintChatSearchInbar();
+  }
+
+  /* ==========================================================================
+   * v40.10 (47일차 · Sprint 47) — 검색 시트 안에서 바로 ‹ › 이동
+   * ------------------------------------------------------------------------
+   *  · 시트를 닫지 않은 채 결과 목록 위 막대에서 이전/다음을 누르면,
+   *    대화방 본문의 강조(is-search-current)·스크롤과 목록의 '지금 보는 결과 N / M' 이 함께 움직인다.
+   *  · 시트를 닫으면 같은 상태가 떠 있는 이동 막대(chat-search-nav)로 그대로 이어진다.
+   *  · 시트가 열려 있는 동안에는 30초 무동작으로 걷지 않는다(닫을 때부터 세기 시작).
+   * ====================================================================== */
+  function paintChatSearchInbar() {
+    const bar = el.chatSearchInbar;
+    if (!bar) return;
+    const total = chatSearchJump.ids.length;
+    const rows = chatSearch.rows || [];
+    const filtered = !!(String(chatSearch.query || '').trim() || chatSearch.from || chatSearch.to || chatSearch.photosOnly);
+    /* 결과가 있고(찾은 말·기간·사진만 조건 또는 이미 고른 결과) 시트를 열어 둔 채 넘겨 볼 수 있다. */
+    const show = !!(chatSearch.open && (chatSearchJump.active || (filtered && rows.length)));
+    bar.hidden = !show;
+    if (!show) return;
+    if (el.chatSearchInbarText) {
+      if (chatSearchJump.active && total > 0) {
+        el.chatSearchInbarText.textContent = `지금 보는 결과 ${chatSearchJump.at + 1} / ${total}`;
+      } else {
+        el.chatSearchInbarText.textContent = `결과 ${rows.length}개 · ‹ › 로 넘겨 보기`;
+      }
+    }
+    const at = chatSearchJump.active ? chatSearchJump.at : -1;
+    if (el.chatSearchInPrev) el.chatSearchInPrev.disabled = !rows.length || (at === 0);
+    if (el.chatSearchInNext) el.chatSearchInNext.disabled = !rows.length || (at >= total - 1 && total > 0);
+  }
+
+  /** 시트 안 ‹ › — 아직 고른 결과가 없으면 처음(또는 끝)부터 잡는다. */
+  function stepChatSearchInSheet(delta) {
+    const d = Number(delta) || 1;
+    if (!chatSearchJump.active || !chatSearchJump.ids.length) {
+      const rows = chatSearch.rows || [];
+      const id = d < 0 ? (rows[rows.length - 1] || {}).id : (rows[0] || {}).id;
+      if (!id) return false;
+      return startChatSearchJump(rows, chatSearch.query, id);
+    }
+    return goChatSearchJump(chatSearchJump.at + d);
   }
 
   function armChatSearchJumpTimer() {
     clearTimeout(chatSearchJump.timer);
+    /* v40.10 — 검색 시트를 보는 동안에는 걷지 않는다(결과 목록에서 고르는 중). */
+    if (chatSearch.open) { chatSearchJump.timer = null; return; }
     chatSearchJump.timer = setTimeout(() => { clearChatSearchJump(); }, CHAT_SEARCH_JUMP_MS);
   }
 
@@ -21594,7 +21760,9 @@ document.addEventListener('DOMContentLoaded', () => {
    *   · 누르면 풀스크린 라이트박스 — 좌우 넘김(손가락·화살표)·점 표시·닫기 44px.
    *   · 미가입자가 보는 모임 소개 카드의 멤버 잠금 규칙(v40.0)은 건드리지 않는다.
    * ====================================================================== */
-  const albumLb = { photos: [], index: 0, title: '', groupId: null, memberId: '', kind: 'album', canSave: false, canCover: false, saveBase: '', pdf: null };
+  const albumLb = { photos: [], index: 0, title: '', groupId: null, memberId: '', kind: 'album', canSave: false, canCover: false,
+    /* v40.10 — 내 모임 앨범이면 사진 아래에서 설명을 바로 고칠 수 있다. */
+    canEditCaption: false, editingCaption: false, saveBase: '', pdf: null };
 
   /** 그 멤버의 모임 전용 사진 썸네일 줄(2장 이상일 때만 HTML 을 돌려준다). */
   function groupAlbumThumbsHTML(groupId, memberId, name) {
@@ -21650,7 +21818,23 @@ document.addEventListener('DOMContentLoaded', () => {
     if (el.gaLbCaption) {
       const text = String((cur && cur.caption) || '').trim();
       el.gaLbCaption.textContent = text;
-      el.gaLbCaption.hidden = !text || isPdf;
+      el.gaLbCaption.hidden = !text || isPdf || albumLb.editingCaption;
+    }
+    /* v40.10 — 권한 있는 내 사진이면 '설명 고치기' · 누르면 두 줄 입력칸과 저장/취소가 열린다. */
+    const canEdit = !!albumLb.canEditCaption && !isPdf && !!cur.url && albumLb.kind === 'album';
+    if (!canEdit && albumLb.editingCaption) albumLb.editingCaption = false;
+    if (el.gaLbCaptionTools) {
+      el.gaLbCaptionTools.hidden = !canEdit || albumLb.editingCaption;
+    }
+    if (el.gaLbCaptionForm) {
+      el.gaLbCaptionForm.hidden = !canEdit || !albumLb.editingCaption;
+      if (!albumLb.editingCaption) {
+        if (el.gaLbCaptionInput) el.gaLbCaptionInput.value = '';
+      }
+    }
+    if (el.gaLbCaptionMax && albumLb.editingCaption) {
+      const len = String((el.gaLbCaptionInput || {}).value || '').length;
+      el.gaLbCaptionMax.textContent = `${len}/80`;
     }
     if (el.gaLbTitle) el.gaLbTitle.textContent = albumLb.title || '모임 사진';
     if (el.gaLbCount) el.gaLbCount.textContent = `${albumLb.index + 1} / ${total}`;
@@ -21700,6 +21884,14 @@ document.addEventListener('DOMContentLoaded', () => {
     albumLb.canSave = !memberId;      /* 다른 멤버 사진은 내려받지 않는다(프라이버시) */
     /* v40.7 — 내 모임 앨범이면 둘째 사진부터 '대표로' 한 번에 바꿀 수 있다. */
     albumLb.canCover = !memberId;
+    /* v40.10 — 설명 고치기는 **내 사진** + 모임 멤버 권한(`store.can`)일 때만.
+       남의 모임 사진·권한 없는 보기는 예전처럼 보기 전용이다. */
+    const me = store.currentUser || {};
+    const mine = !memberId || memberId === me.id;
+    let memberOk = false;
+    try { memberOk = !!store.can(groupId, 'view_group_info'); } catch (e) { memberOk = false; }
+    albumLb.canEditCaption = !!(mine && memberOk);
+    albumLb.editingCaption = false;
     const at = Number(index);
     albumLb.index = Number.isInteger(at) && at >= 0 && at < photos.length ? at : 0;
     albumLb.returnFocus = document.activeElement;
@@ -21718,6 +21910,8 @@ document.addEventListener('DOMContentLoaded', () => {
     albumLb.index = 0;
     albumLb.kind = 'album';
     albumLb.pdf = null;
+    albumLb.canEditCaption = false;
+    albumLb.editingCaption = false;
     if (albumLb.returnFocus && albumLb.returnFocus.focus) {
       try { albumLb.returnFocus.focus(); } catch (e) { /* 포커스 복귀는 실패해도 된다 */ }
     }
@@ -21748,7 +21942,72 @@ document.addEventListener('DOMContentLoaded', () => {
     const next = Math.min(total - 1, Math.max(0, albumLb.index + delta));
     if (next === albumLb.index) return;
     albumLb.index = next;
+    /* 사진을 넘기면 고치던 설명은 접는다(다른 사진의 설명을 들고 넘어가지 않게). */
+    albumLb.editingCaption = false;
     paintGroupAlbumLightbox();
+  }
+
+  /* ==========================================================================
+   * v40.10 (47일차 · Sprint 47) — 모임 앨범 크게 보기에서 사진 설명 바로 고치기
+   * ------------------------------------------------------------------------
+   *  · 내 모임 사진(권한 있음)일 때만 '설명 고치기' → 두 줄 입력(80자) + 저장/취소.
+   *  · 저장은 `store.setGroupProfilePhotoCaption` 한 곳을 지나므로 앨범 편집 카드와
+   *    `group_members.data.photos` 동기화·`photos[i].caption` 규칙이 그대로다.
+   * ====================================================================== */
+  function startAlbumCaptionEdit() {
+    if (!albumLb.canEditCaption || albumLb.kind !== 'album') return false;
+    const cur = albumLb.photos[albumLb.index];
+    if (!cur) return false;
+    albumLb.editingCaption = true;
+    paintGroupAlbumLightbox();
+    if (el.gaLbCaptionInput) {
+      el.gaLbCaptionInput.value = String(cur.caption || '');
+      if (el.gaLbCaptionMax) el.gaLbCaptionMax.textContent = `${el.gaLbCaptionInput.value.length}/80`;
+      setTimeout(() => el.gaLbCaptionInput.focus({ preventScroll: true }), 40);
+    }
+    return true;
+  }
+
+  function cancelAlbumCaptionEdit() {
+    if (!albumLb.editingCaption) return false;
+    albumLb.editingCaption = false;
+    paintGroupAlbumLightbox();
+    if (el.gaLbCaptionEdit) el.gaLbCaptionEdit.focus({ preventScroll: true });
+    return true;
+  }
+
+  function saveAlbumCaptionEdit() {
+    if (!albumLb.editingCaption) return { ok: false, reason: 'not_editing' };
+    const gid = albumLb.groupId;
+    const at = albumLb.index;
+    if (!gid) return { ok: false, reason: 'no_group' };
+    const text = String((el.gaLbCaptionInput || {}).value || '').slice(0, 80).trim();
+    const res = store.setGroupProfilePhotoCaption(gid, at, text);
+    if (!res || !res.ok) {
+      showToast('설명을 저장하지 못했어요 · 잠시 뒤 다시 해 보세요', 'warning');
+      return res || { ok: false };
+    }
+    const row = albumLb.photos[at];
+    if (row) {
+      if (text) row.caption = text; else delete row.caption;
+    }
+    /* 모임장 기기라면 카드에 실리는 미리보기(`group_members.data.photos`)도 맞춘다. */
+    try { store.syncGroupMemberPreview(gid); } catch (e) { /* 모임장이 아니면 넘어간다 */ }
+    /* 앨범 편집 카드가 열려 있으면 그 입력칸도 같은 값으로 맞춘다. */
+    if (ui.gp && ui.gp.groupId === gid) {
+      const photos = gpPhotos();
+      if (photos[at]) {
+        const copy = Object.assign({}, photos[at]);
+        if (text) copy.caption = text; else delete copy.caption;
+        photos[at] = copy;
+        gpSyncDerived();
+        renderGroupProfilePhotos();
+      }
+    }
+    albumLb.editingCaption = false;
+    paintGroupAlbumLightbox();
+    showToast(text ? '사진 설명을 저장했어요' : '사진 설명을 지웠어요', 'success');
+    return { ok: true, caption: text };
   }
 
   function isAlbumLightboxOpen() {
@@ -23838,6 +24097,26 @@ document.addEventListener('DOMContentLoaded', () => {
     return ui.gp.photos;
   }
 
+  /* v40.10 — 모임 앨범 '사진 N 설명' 묶음의 접힘 상태(기기에 한 번 정하면 다음에도 그대로). */
+  const GP_CAPTION_FOLD_KEY = 'oog.groupAlbum.captionsFolded.v1';
+  let gpCaptionsFolded = null;
+
+  function gpCaptionsFoldedLoad() {
+    if (gpCaptionsFolded !== null) return gpCaptionsFolded;
+    try { gpCaptionsFolded = window.localStorage.getItem(GP_CAPTION_FOLD_KEY) === '1'; }
+    catch (e) { gpCaptionsFolded = false; }
+    return gpCaptionsFolded;
+  }
+
+  function setGpCaptionsFolded(folded) {
+    gpCaptionsFolded = !!folded;
+    try {
+      window.localStorage.setItem(GP_CAPTION_FOLD_KEY, gpCaptionsFolded ? '1' : '0');
+    } catch (e) { /* 이번 화면만 */ }
+    renderGroupProfilePhotos();
+    return gpCaptionsFolded;
+  }
+
   /** 사진 목록이 바뀔 때마다 미리보기·목록·저장값을 한 번에 맞춘다. */
   function gpSyncDerived() {
     const photos = gpPhotos();
@@ -23856,6 +24135,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const photos = gpPhotos();
     const grid = gpNode('gp-photo-grid');
     const captions = gpNode('gp-photo-captions');
+    const captionTools = gpNode('gp-caption-tools');
+    const captionToggle = gpNode('btn-gp-caption-toggle');
     const count = gpNode('gp-photo-count');
     if (count) count.textContent = `${photos.length}/${GP_PHOTO_MAX}`;
     const hint = gpNode('gp-photo-hint');
@@ -23887,8 +24168,21 @@ document.addEventListener('DOMContentLoaded', () => {
       grid.innerHTML = cells + add;
     }
     if (captions) {
-      captions.hidden = !photos.length;
-      captions.innerHTML = photos.length ? photos.map((p, i) => `
+      /* v40.10 — 설명 묶음을 접어 둘 수 있다(사진이 없으면 예전처럼 자리도 없다). */
+      const folded = gpCaptionsFoldedLoad();
+      const filled = photos.filter((p) => String((p && p.caption) || '').trim()).length;
+      captions.hidden = !photos.length || folded;
+      if (captionTools) captionTools.hidden = !photos.length;
+      if (captionToggle) {
+        captionToggle.textContent = folded
+          ? `설명 펼치기${filled ? ` (${filled})` : ''}`
+          : '설명 접기';
+        captionToggle.setAttribute('aria-expanded', folded ? 'false' : 'true');
+        captionToggle.setAttribute('aria-label', folded
+          ? `사진 설명 ${photos.length}개 펼치기${filled ? ` · 쓴 설명 ${filled}개` : ''}`
+          : '사진 설명 접기');
+      }
+      captions.innerHTML = photos.length && !folded ? photos.map((p, i) => `
         <label class="gp-caption-row">
           <span class="gp-photo-caption-label">사진 ${i + 1} 설명</span>
           <textarea class="gp-photo-caption" rows="2" maxlength="80"
@@ -24198,6 +24492,12 @@ document.addEventListener('DOMContentLoaded', () => {
       gpSyncDerived();
       renderGroupProfileModal();
       showToast('사진을 뺐어요 · 저장하면 반영돼요', 'info');
+      return;
+    }
+    /* v40.10 — 설명 묶음 접기/펴기(사진이 있을 때만 나온다). */
+    const fold = e.target.closest('#btn-gp-caption-toggle');
+    if (fold) {
+      setGpCaptionsFolded(!gpCaptionsFoldedLoad());
     }
   });
 
@@ -25188,6 +25488,22 @@ document.addEventListener('DOMContentLoaded', () => {
       results: el.chatSearchResults ? el.chatSearchResults.querySelectorAll('[data-chat-search-hit]').length : 0,
       recent: chatSearchRecentLoad().slice(),
       roomKey: chatRoomKey(),
+      /* v40.10 — 최근 검색어 접힘 · 시트 안 결과 이동 막대 */
+      recentFolded: chatSearchRecentFoldedLoad(),
+      recentCountText: el.chatSearchRecentCount ? el.chatSearchRecentCount.textContent : '',
+      recentToggle: el.chatSearchRecentToggle ? {
+        text: el.chatSearchRecentToggle.textContent,
+        expanded: el.chatSearchRecentToggle.getAttribute('aria-expanded'),
+        box: (() => { const r = el.chatSearchRecentToggle.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; })()
+      } : null,
+      recentClear: el.chatSearchRecentClear ? (() => { const r = el.chatSearchRecentClear.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), label: el.chatSearchRecentClear.textContent.trim() }; })() : null,
+      chipsHidden: el.chatSearchRecentChips ? el.chatSearchRecentChips.hidden : null,
+      inbar: el.chatSearchInbar ? {
+        hidden: el.chatSearchInbar.hidden,
+        text: el.chatSearchInbarText ? el.chatSearchInbarText.textContent : '',
+        prev: el.chatSearchInPrev ? (() => { const r = el.chatSearchInPrev.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), disabled: !!el.chatSearchInPrev.disabled }; })() : null,
+        next: el.chatSearchInNext ? (() => { const r = el.chatSearchInNext.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), disabled: !!el.chatSearchInNext.disabled }; })() : null
+      } : null,
       /* v40.9 — 목록에서 '지금 보는 결과' 로 표시된 줄(대화방에서 보고 있는 말과 같다). */
       nowRow: (() => {
         const n = el.chatSearchResults && el.chatSearchResults.querySelector('.chat-search-row.is-current');
@@ -25245,6 +25561,11 @@ document.addEventListener('DOMContentLoaded', () => {
       };
     },
     stepChatSearchJump: (d) => goChatSearchJump(chatSearchJump.at + (Number(d) || 1)),
+    /* v40.10 — 시트 안 ‹ › (시트를 닫지 않고) · 최근 검색어 전체 지우기/접기 */
+    stepChatSearchInSheet: (d) => stepChatSearchInSheet(d),
+    clearChatSearchRecentRoom: () => clearChatSearchRecentRoom(),
+    setChatSearchRecentFolded: (on) => setChatSearchRecentFolded(on),
+    getChatSearchRecentFolded: () => chatSearchRecentFoldedLoad(),
     closeChatSearchJump: () => { clearChatSearchJump(); return { ok: true }; },
     jumpToChatResult: (id) => startChatSearchJump(chatSearch.rows, chatSearch.query, id),
     /* v40.9 — 최근 검색어는 대화방별. 키를 주면 그 방 것만 본다(검사·진단용). */
@@ -25477,11 +25798,26 @@ document.addEventListener('DOMContentLoaded', () => {
           index: Number(n.dataset.gpPhotoCaption), value: n.value,
           w: Math.round(n.getBoundingClientRect().width), h: Math.round(n.getBoundingClientRect().height)
         }))
-        : []
+        : [],
+      /* v40.10 — 설명 묶음 접기/펴기 */
+      captionsFolded: gpCaptionsFoldedLoad(),
+      captionsHidden: (document.getElementById('gp-photo-captions') || {}).hidden,
+      captionToolsHidden: (document.getElementById('gp-caption-tools') || {}).hidden,
+      captionToggle: (() => {
+        const n = document.getElementById('btn-gp-caption-toggle');
+        if (!n) return null;
+        const r = n.getBoundingClientRect();
+        return { text: n.textContent.trim(), expanded: n.getAttribute('aria-expanded'),
+                 w: Math.round(r.width), h: Math.round(r.height) };
+      })()
     }),
+    /* v40.10 — 설명 묶음 접기/펴기(검사용) */
+    setGpCaptionsFolded: (on) => setGpCaptionsFolded(on),
+    getGpCaptionsFolded: () => gpCaptionsFoldedLoad(),
     /* v40.2 — 모임 전용 앨범(사진 2~4장) 보기 */
     openGroupAlbum: (gid, mid, idx) => openGroupAlbumLightbox(gid, mid, idx),
     closeGroupAlbum: closeGroupAlbumLightbox,
+    stepGroupAlbum: (d) => { stepGroupAlbum(Number(d) || 1); return { ok: true, index: albumLb.index }; },
     getGroupAlbumState: () => ({
       open: isAlbumLightboxOpen(),
       index: albumLb.index,
@@ -25492,8 +25828,29 @@ document.addEventListener('DOMContentLoaded', () => {
       onDot: el.gaLbDots ? [...el.gaLbDots.querySelectorAll('.ga-dot')].findIndex((d) => d.classList.contains('on')) : -1,
       img: el.gaLbImg ? el.gaLbImg.getAttribute('src') : '',
       thumbs: el.profileAlbumStrip ? el.profileAlbumStrip.querySelectorAll('.ga-thumb').length : 0,
-      blockHidden: el.profileAlbumBlock ? el.profileAlbumBlock.hidden : null
+      blockHidden: el.profileAlbumBlock ? el.profileAlbumBlock.hidden : null,
+      /* v40.10 — 크게 보기에서 사진 설명 바로 고치기 */
+      canEditCaption: !!albumLb.canEditCaption,
+      editingCaption: !!albumLb.editingCaption,
+      captionToolsHidden: el.gaLbCaptionTools ? el.gaLbCaptionTools.hidden : null,
+      captionFormHidden: el.gaLbCaptionForm ? el.gaLbCaptionForm.hidden : null,
+      captionValue: el.gaLbCaptionInput ? el.gaLbCaptionInput.value : '',
+      captionMax: el.gaLbCaptionMax ? el.gaLbCaptionMax.textContent : '',
+      captionEditBox: el.gaLbCaptionEdit ? (() => { const r = el.gaLbCaptionEdit.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; })() : null,
+      captionSaveBox: el.gaLbCaptionSave ? (() => { const r = el.gaLbCaptionSave.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; })() : null,
+      captionCancelBox: el.gaLbCaptionCancel ? (() => { const r = el.gaLbCaptionCancel.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; })() : null,
+      captionInputBox: el.gaLbCaptionInput ? (() => { const r = el.gaLbCaptionInput.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; })() : null
     }),
+    /* v40.10 — 크게 보기 설명 편집(검사용) */
+    startAlbumCaptionEdit: () => startAlbumCaptionEdit(),
+    cancelAlbumCaptionEdit: () => cancelAlbumCaptionEdit(),
+    saveAlbumCaptionEdit: () => saveAlbumCaptionEdit(),
+    setAlbumCaptionInput: (text) => {
+      if (!el.gaLbCaptionInput) return false;
+      el.gaLbCaptionInput.value = String(text == null ? '' : text).slice(0, 80);
+      el.gaLbCaptionInput.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    },
     renderProfileGroupAlbum,
     /* v39.4 — 모임 전용 프로필 사진 즉시 업로드(테스트·미리보기용). */
     setGroupCoverPhoto: (gid, url) => store.setGroupCoverPhoto(gid, { url }),
