@@ -16187,6 +16187,10 @@ document.addEventListener('DOMContentLoaded', () => {
     chatSearchRecentClear(key);
     /* 입력 중인 말은 그대로 두고, 목록만 비운다. */
     if (el.chatSearchRecent) el.chatSearchRecent.hidden = true;
+    /* 지운 단추가 사라지므로 포커스는 검색 입력칸으로 돌려준다(키보드·보조기기에서 길을 잃지 않게). */
+    if (chatSearch.open && el.chatSearchInput) {
+      setTimeout(() => el.chatSearchInput.focus({ preventScroll: true }), 30);
+    }
     if (had) showToast('이 대화방의 최근 검색어를 모두 지웠어요', 'info');
     return { ok: true, cleared: had, key };
   }
@@ -22019,6 +22023,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     albumLb.editingCaption = false;
     paintGroupAlbumLightbox();
+    /* 입력칸이 접히며 포커스가 사라지지 않게 '설명 고치기'로 돌려준다. */
+    if (el.gaLbCaptionEdit) el.gaLbCaptionEdit.focus({ preventScroll: true });
     showToast(text ? '사진 설명을 저장했어요' : '사진 설명을 지웠어요', 'success');
     return { ok: true, caption: text };
   }
