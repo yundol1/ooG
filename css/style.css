@@ -31229,6 +31229,7 @@ body.chat-crop-preview-open { overflow: hidden; }
   background: var(--green-solid);
   color: #FFFFFF;
 }
+.gp-photo-filter:disabled { opacity: 0.55; cursor: default; }
 .gp-photo-filter:active { background: var(--fill-subtle); }
 .gp-photo-filter[aria-pressed="true"]:active { background: var(--green-text); }
 .gp-photo-filter-empty {
