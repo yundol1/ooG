@@ -31194,3 +31194,255 @@ body.chat-crop-preview-open { overflow: hidden; }
 .ga-lb-caption-btn.is-primary { border-color: transparent; background: #047857; color: #FFFFFF; }
 .ga-lb-caption-btn:active { background: rgba(255, 255, 255, 0.24); }
 .ga-lb-caption-btn.is-primary:active { background: #065F46; }
+
+/* =====================================================================
+   v40.11 (48일차 · Sprint 48)
+   ① 모임 앨범 — 설명 있는 사진만 골라 보기 · 설명 모두 지우기(두 번 확인)
+   ② 채팅 검색 — 결과를 날짜별로 묶어 보기 · 검색한 말 저장
+   ③ 최근 검색어 — 모든 방 지우기 · 다른 방 최근 검색어 보기
+   ④ 크게 보기 설명 입력칸 — 라이트/다크 모두 대비 확보(포커스에서 흰 바탕이 덮지 않게)
+   ===================================================================== */
+
+/* ① 모임 앨범 — 전체 / 설명 있음 (N) */
+.gp-photo-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 6px;
+}
+.gp-photo-filters[hidden] { display: none; }
+.gp-photo-filter {
+  min-height: var(--tap);
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  color: var(--text-sub);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-label);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.gp-photo-filter[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--green-solid);
+  color: #FFFFFF;
+}
+.gp-photo-filter:active { background: var(--fill-subtle); }
+.gp-photo-filter[aria-pressed="true"]:active { background: var(--green-text); }
+.gp-photo-filter-empty {
+  margin: 8px 0 0;
+  padding: 12px 4px;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-meta);
+  color: var(--text-muted);
+  text-align: center;
+}
+.gp-photo-filter-empty[hidden] { display: none; }
+
+/* ① 설명 접기 · 설명 모두 지우기 — 두 단추가 한 줄에 서고 좁으면 접힌다 */
+.gp-caption-tools {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.gp-caption-clear {
+  min-height: var(--tap);
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  color: var(--text-sub);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-label);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.gp-caption-clear:disabled { color: var(--text-muted); cursor: default; opacity: 0.7; }
+.gp-caption-clear.is-confirm {
+  border-color: transparent;
+  background: #B42318;
+  color: #FFFFFF;
+}
+.gp-caption-clear:active { background: var(--fill-subtle); }
+.gp-caption-clear.is-confirm:active { background: #8F1D14; }
+
+/* ② 검색 결과 — 날짜별 묶음 머리 */
+.chat-search-day {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 8px 4px;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-label);
+  color: var(--text-muted);
+}
+.chat-search-day:first-child { padding-top: 4px; }
+.chat-search-day-label { flex: 1 1 auto; min-width: 0; }
+.chat-search-day-count {
+  flex: 0 0 auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--fill-subtle);
+  color: var(--text-sub);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-label);
+  line-height: 18px;
+  text-align: center;
+}
+
+/* ② 최근 검색어 칩 — 저장 · 말 · × (각 44px) */
+.chat-search-pin {
+  flex: 0 0 auto;
+  width: var(--tap);
+  min-height: var(--tap);
+  border: 0;
+  border-right: 1px solid var(--divider);
+  background: transparent;
+  color: var(--text-muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.chat-search-pin[aria-pressed="true"] { color: var(--green-text); }
+.chat-search-pin:active { background: var(--fill-subtle); }
+
+/* ② 저장한 검색어(즐겨찾기) */
+.chat-search-pinned { margin-top: 12px; }
+.chat-search-pinned[hidden] { display: none; }
+.chat-search-pinned-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.chat-search-pinned-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-label);
+  color: var(--text-muted);
+}
+.chat-search-pinned-count {
+  flex: 0 0 auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--fill-subtle);
+  color: var(--text-sub);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-label);
+  line-height: 18px;
+  text-align: center;
+}
+.chat-search-pinned-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chat-search-pinned-chip {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--fill-subtle);
+  overflow: hidden;
+}
+.chat-search-pinned-chip .chat-search-recent-text { min-width: var(--tap); }
+
+/* ③ 모든 방 지우기 · 다른 방 보기 */
+.chat-search-recent-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+.chat-search-recent-tools[hidden] { display: none; }
+.chat-search-other-toggle {
+  min-height: var(--tap);
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  color: var(--text-sub);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-label);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.chat-search-other-toggle[aria-expanded="true"] {
+  border-color: transparent;
+  background: var(--green-solid);
+  color: #FFFFFF;
+}
+.chat-search-other-toggle:active { background: var(--fill-subtle); }
+.chat-search-other {
+  margin-top: 8px;
+  padding: 10px 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg-elevated);
+}
+.chat-search-other[hidden] { display: none; }
+.chat-search-other-title {
+  margin: 0 0 6px;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-meta);
+  color: var(--text-muted);
+}
+.chat-search-other-list { display: flex; flex-direction: column; gap: 8px; }
+.chat-search-other-room { display: flex; flex-direction: column; gap: 5px; }
+.chat-search-other-name {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-label);
+  color: var(--text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-search-other-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chat-search-other-empty {
+  margin: 0;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-meta);
+  color: var(--text-muted);
+}
+.chat-search-other-clear { align-self: flex-start; margin-top: 10px; }
+
+/* ④ 크게 보기 설명 입력칸 — 포커스에서 흰 바탕(textarea:focus)이 덮어 글자가 사라지던 문제 */
+.ga-lightbox .ga-lb-caption-input,
+.ga-lightbox .ga-lb-caption-input:focus {
+  background: rgba(0, 0, 0, 0.42);
+  color: #FFFFFF;
+  border-color: rgba(255, 255, 255, 0.34);
+  caret-color: #FFFFFF;
+}
+.ga-lightbox .ga-lb-caption-input:focus { border-color: #34D399; }
+.ga-lightbox .ga-lb-caption-input::placeholder { color: #B6CCC1; }
+.ga-lightbox .ga-lb-caption-input::selection { background: #047857; color: #FFFFFF; }
+
+.chat-search-star { display: block; width: 20px; height: 20px; }
+.chat-search-other-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--tap);
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-label);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.chat-search-other-chip .chat-search-star { width: 16px; height: 16px; color: var(--green-text); }
+.chat-search-other-chip:active { background: var(--fill-subtle); }
