@@ -24958,6 +24958,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const i = Number(remove.dataset.gpPhotoRemove);
       if (!Number.isInteger(i) || i < 0 || i >= gpPhotos().length) return;
       gpPhotos().splice(i, 1);
+      /* v40.11 — 설명 있는 사진만 보던 중 마지막 설명 사진을 빼면 '전체' 로 돌아온다(빈 격자에 갇히지 않게). */
+      if (gpAlbumFilterGet() === 'captioned' && !gpCaptionCount()) gpAlbumFilter = 'all';
       gpSyncDerived();
       renderGroupProfileModal();
       showToast('사진을 뺐어요 · 저장하면 반영돼요', 'info');

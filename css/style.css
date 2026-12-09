@@ -31231,6 +31231,11 @@ body.chat-crop-preview-open { overflow: hidden; }
   color: #FFFFFF;
 }
 .gp-photo-filter:disabled { opacity: 0.55; cursor: default; }
+.gp-photo-filter[aria-pressed="true"]:disabled {
+  border-color: var(--border);
+  background: var(--fill-subtle);
+  color: var(--text-muted);
+}
 .gp-photo-filter:active { background: var(--fill-subtle); }
 .gp-photo-filter[aria-pressed="true"]:active { background: var(--green-text); }
 .gp-photo-filter-empty {
