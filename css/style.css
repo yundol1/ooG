@@ -30644,6 +30644,7 @@ body.chat-crop-open { overflow: hidden; }
 .ga-lb-undo:active { background: rgba(255, 255, 255, 0.30); }
 
 /* ② 최근 검색어 — 칩 텍스트·× 각 44px */
+.chat-search-recent-head[hidden] { display: none; }
 .chat-search-recent { margin-top: 10px; }
 .chat-search-recent[hidden] { display: none; }
 .chat-search-recent-title {
