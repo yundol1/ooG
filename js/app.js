@@ -16526,7 +16526,8 @@ document.addEventListener('DOMContentLoaded', () => {
     return keys.map((k) => ({
       key: k,
       label: chatSearchRoomLabel(k),
-      items: chatSearchRecentLoad(k),
+      /* v40.12 — 저장한 말과 같은 최근 검색어는 한 번만 보여 준다(별 칩과 글자 칩이 겹쳐 보이지 않게). */
+      items: chatSearchRecentLoad(k).filter((q) => !chatSearchPinnedLoad(k).some((p) => p.toLowerCase() === q.toLowerCase())),
       pinned: chatSearchPinnedLoad(k)
     })).filter((r) => r.items.length || r.pinned.length);
   }
