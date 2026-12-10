@@ -16892,6 +16892,8 @@ document.addEventListener('DOMContentLoaded', () => {
   function narrowChatSearchToDay(key) {
     const k = String(key || '');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return false;
+    /* 접혀 있던 날짜로 좁혔으면 그 날짜는 펼친 채로 보여 준다(빈 머리만 남지 않게). */
+    chatSearchDaysCollapsed.delete(k);
     chatSearch.from = k;
     chatSearch.to = k;
     if (el.chatSearchFrom) el.chatSearchFrom.value = k;
@@ -24964,6 +24966,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     setGpBulkOpen(false);
     renderGroupProfilePhotos();
+    /* 판을 닫은 뒤 포커스는 연 단추로 돌려준다(키보드·보조기기에서 길을 잃지 않게). */
+    const toggle = gpNode('btn-gp-bulk-toggle');
+    if (toggle) { try { toggle.focus({ preventScroll: true }); } catch (e) { /* 그대로 */ } }
     showToast(`사진 ${changed.length}장에 설명을 넣었어요`, 'success');
     return { ok: true, applied: changed.length, text, indices: changed.slice(), saved: !!gid };
   }
