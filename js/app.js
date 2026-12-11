@@ -16671,7 +16671,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function setChatSearchPinnedOrdering(on) {
     chatSearchPinnedOrdering = !!on && chatSearchPinnedLoad().length > 1;
-    if (chatSearchPinnedOrdering) chatSearchPinnedAllOpen = false;
+    if (chatSearchPinnedOrdering) {
+      /* 순서는 저장한 말 전부에 매기므로, 목음으로 걸러 둔 채면 필터를 풀어 전체를 보여 준다. */
+      chatSearchFolderFilter = 'all';
+      chatSearchPinnedAllOpen = false;
+    }
     renderChatSearchRecent();
     return chatSearchPinnedOrdering;
   }
