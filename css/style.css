@@ -32122,3 +32122,10 @@ body.chat-crop-preview-open { overflow: hidden; }
 }
 .chat-search-remote-btn.is-primary { border-color: transparent; background: var(--green-solid); color: #FFFFFF; }
 .chat-search-remote-btn:active { background: var(--fill-subtle); }
+
+/* v40.13 — 다른 방 머리: 이름이 길어도 세 단추(고정·이 방만 검색·열기)를 밀어내지 않는다 */
+.chat-search-other-head .chat-search-other-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
