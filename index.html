@@ -33,7 +33,7 @@
   <!-- ===== PWA (Sprint 5) — 홈 화면에 추가 · 앱처럼 실행 ===== -->
   <link rel="manifest" href="manifest.json">
   <!-- v39.9 (#27907) — 기기에 남은 옛 JS 를 알아채기 위한 표식(version.json 과 짝) -->
-  <meta name="oog-version" content="v40.13">
+  <meta name="oog-version" content="v40.14">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -43,7 +43,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2310B981'/%3E%3Ctext x='32' y='42' font-family='sans-serif' font-size='30' font-weight='800' fill='white' text-anchor='middle'%3EooG%3C/text%3E%3C/svg%3E">
   <meta name="description" content="ooG(우그) - 취미로 이어지는 사람과 모임">
   <title>ooG(우그) - 취미로 이어지는 사람과 모임</title>
-  <link rel="stylesheet" href="css/style.css?v=40.13">
+  <link rel="stylesheet" href="css/style.css?v=40.14">
 </head>
 <body>
   <noscript>
@@ -2165,7 +2165,22 @@
             <button class="gp-photo-filter" id="btn-gp-filter-captioned" type="button" data-gp-filter="captioned"
                     aria-pressed="false">설명 있음 (0)</button>
           </div>
+          <!-- v40.14 (Sprint 51) — 사진 설명으로 앨범 안에서 찾기 -->
+          <div class="gp-caption-search" id="gp-caption-search-row" hidden>
+            <label class="gp-caption-search-field">
+              <span class="gp-caption-search-ic" aria-hidden="true" data-oog-icon="search"></span>
+              <input class="gp-caption-search-input" id="gp-caption-search" type="search" maxlength="40"
+                     placeholder="사진 설명으로 찾기" autocomplete="off" aria-label="사진 설명으로 찾기">
+            </label>
+            <button class="gp-caption-search-clear" id="btn-gp-caption-search-clear" type="button"
+                    aria-label="찾기 지우기" hidden>&times;</button>
+            <span class="gp-caption-search-count" id="gp-caption-search-count" role="status" hidden></span>
+          </div>
           <div class="gp-photo-grid" id="gp-photo-grid" role="list" data-no-sheet-pull="on" aria-label="이 모임에서 쓸 사진 (최대 4장) · 끌어서 순서 바꾸기"><!-- JS --></div>
+          <div class="gp-caption-search-empty" id="gp-caption-search-empty" hidden>
+            <p class="gp-caption-search-empty-text" id="gp-caption-search-empty-text">설명에 이 말이 든 사진이 없어요</p>
+            <button class="gp-caption-search-reset" id="btn-gp-caption-search-reset" type="button">찾기 지우기</button>
+          </div>
           <p class="gp-photo-filter-empty" id="gp-photo-filter-empty" hidden>설명이 적힌 사진이 없어요</p>
           <!-- v40.10 (Sprint 47) — 설명 묶음 접기/펴기(사진이 있을 때만 보인다) -->
           <!-- v40.11 — 설명 모두 지우기(두 번 눌러 확인) -->
@@ -2627,6 +2642,12 @@
               <button class="chat-search-folder-btn" id="btn-chat-search-folder-rename-cancel" type="button">취소</button>
             </div>
             <p class="chat-search-folder-note" id="chat-search-folder-note" role="status" hidden></p>
+            <!-- v40.14 — 골라 둔 묶음의 색·아이콘(묶음 관리 모드에서만) -->
+            <div class="chat-search-folder-style" id="chat-search-folder-style" hidden>
+              <span class="chat-search-folder-style-label" id="chat-search-folder-style-label">묶음 표시 · 색과 아이콘</span>
+              <div class="chat-search-folder-tones" id="chat-search-folder-tones" role="group" aria-label="묶음 색"><!-- JS --></div>
+              <div class="chat-search-folder-icons" id="chat-search-folder-icons" role="group" aria-label="묶음 아이콘"><!-- JS --></div>
+            </div>
             <div class="chat-search-pinned-chips" id="chat-search-pinned-chips" role="group" aria-label="저장한 검색어"></div>
             <div class="chat-search-pinned-all-panel" id="chat-search-pinned-all" hidden>
               <p class="chat-search-pinned-all-title">모든 방에 저장한 말 · 누르면 이 방에서 찾아요</p>
@@ -2652,6 +2673,13 @@
             <span class="chat-search-range-count" id="chat-search-range-count">0</span>
           </div>
           <div class="chat-search-range-chips" id="chat-search-range-chips" role="group" aria-label="말과 날짜를 저장한 검색"></div>
+          <!-- v40.14 — 저장한 검색(말+기간) 고치기: 저장 / 취소 -->
+          <div class="chat-search-range-edit" id="chat-search-range-edit" hidden>
+            <span class="chat-search-range-edit-text" id="chat-search-range-edit-text">저장한 검색 고치기</span>
+            <button class="chat-search-range-edit-btn-cancel" id="btn-chat-search-range-edit-cancel" type="button">취소</button>
+            <button class="chat-search-range-edit-btn-go" id="btn-chat-search-range-edit-go" type="button">이 내용으로 저장</button>
+            <p class="chat-search-range-edit-note" id="chat-search-range-edit-note" role="status" hidden></p>
+          </div>
         </div>
       </div>
       <!-- v40.10 — 시트를 닫지 않고도 결과를 넘긴다(대화방 본문 강조·스크롤과 실시간 동기화) -->
@@ -2749,12 +2777,12 @@
     </div>
   </div>
 
-  <script src="js/icons.js?v=40.13"></script>
-  <script src="js/store.js?v=40.13"></script>
-  <script src="js/api.js?v=40.13"></script>
-  <script src="js/cloud.js?v=40.13"></script>
+  <script src="js/icons.js?v=40.14"></script>
+  <script src="js/store.js?v=40.14"></script>
+  <script src="js/api.js?v=40.14"></script>
+  <script src="js/cloud.js?v=40.14"></script>
   <!-- v40.5 — PDF 여러 쪽 미리보기(외부 라이브러리 없이 직접 그린다 · 번들에서도 그대로) -->
-  <script src="js/pdfmini.js?v=40.13"></script>
-  <script src="js/app.js?v=40.13"></script>
+  <script src="js/pdfmini.js?v=40.14"></script>
+  <script src="js/app.js?v=40.14"></script>
 </body>
 </html>

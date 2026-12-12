@@ -32129,3 +32129,275 @@ body.chat-crop-preview-open { overflow: hidden; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* =====================================================================
+   v40.14 (51일차 · Sprint 51)
+   ① 모임 앨범 — 사진 설명으로 앨범 안에서 찾기(44px × · 0건 안내)
+   ② 채팅 검색 — 묶음 순서 바꾸기 · 묶음별 색/아이콘 · 저장한 검색(말+기간) 고쳐 저장
+   ③ 다른 방 — 고정한 방 순서 바꾸기
+   ===================================================================== */
+
+/* ① 사진 설명으로 찾기 */
+.gp-caption-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+}
+.gp-caption-search[hidden] { display: none; }
+.gp-caption-search-field {
+  flex: 1 1 150px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tap);
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+}
+.gp-caption-search-ic {
+  display: inline-flex;
+  color: var(--text-muted);
+  flex: 0 0 auto;
+}
+.gp-caption-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-caption);
+  font-family: inherit;
+  outline: none;
+}
+.gp-caption-search-input::-webkit-search-cancel-button { display: none; }
+.gp-caption-search-clear {
+  flex: 0 0 auto;
+  width: var(--tap);
+  height: var(--tap);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  color: var(--text-sub);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.gp-caption-search-clear[hidden] { display: none; }
+.gp-caption-search-clear:active { background: var(--fill-subtle); }
+.gp-caption-search-count {
+  flex: 1 1 100%;
+  font-size: var(--fs-small);
+  color: var(--text-sub);
+}
+.gp-caption-search-count[hidden] { display: none; }
+.gp-caption-search-empty {
+  margin: 4px 0 8px;
+  padding: 10px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  text-align: center;
+}
+.gp-caption-search-empty[hidden] { display: none; }
+.gp-caption-search-empty-text {
+  margin: 0 0 8px;
+  font-size: var(--fs-caption);
+  color: var(--text-sub);
+}
+.gp-caption-search-reset {
+  min-height: var(--tap);
+  padding: 0 14px;
+  border: 1px solid var(--green-solid);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  color: var(--green-text);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-label);
+  cursor: pointer;
+}
+.gp-caption-search-reset:active { background: var(--fill-subtle); }
+
+/* ② 묶음 순서 바꾸기(‹ ›) · 묶음별 색/아이콘 */
+.chat-search-folder-move-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.chat-search-folder-move {
+  flex: 0 0 auto;
+  width: var(--tap);
+  height: var(--tap);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  color: var(--text-sub);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.chat-search-folder-move:disabled { opacity: 0.4; cursor: default; }
+.chat-search-folder-move:active { background: var(--fill-subtle); }
+.chat-search-folder-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.chat-search-folder-ic { display: inline-flex; flex: 0 0 auto; }
+.chat-search-folder-ic svg { width: 15px; height: 15px; }
+.chat-search-folder-chip[data-tone="mint"] { border-color: #B7E3CC; background: #DCF3E6; color: #12503A; }
+.chat-search-folder-chip[data-tone="sky"] { border-color: #BBD8F5; background: #DDEBFB; color: #123A5C; }
+.chat-search-folder-chip[data-tone="amber"] { border-color: #EBD3A6; background: #FBEBD0; color: #5A3A0B; }
+.chat-search-folder-chip[data-tone="coral"] { border-color: #F2C0B8; background: #FBDDD8; color: #5E2018; }
+.chat-search-folder-chip[data-tone="violet"] { border-color: #D3C2F2; background: #E8DEFB; color: #3B1F63; }
+.chat-search-folder-chip[data-tone="slate"] { border-color: #C6CFD9; background: #E3E7EC; color: #24303C; }
+[data-theme="dark"] .chat-search-folder-chip[data-tone="mint"] { border-color: #2C5A45; background: #1C3A2E; color: #C9F2DD; }
+[data-theme="dark"] .chat-search-folder-chip[data-tone="sky"] { border-color: #2B4A6A; background: #1B2F45; color: #CFE6FF; }
+[data-theme="dark"] .chat-search-folder-chip[data-tone="amber"] { border-color: #6A4E22; background: #3B2C13; color: #FBE6BE; }
+[data-theme="dark"] .chat-search-folder-chip[data-tone="coral"] { border-color: #6B2B24; background: #3D1C17; color: #FFD8D1; }
+[data-theme="dark"] .chat-search-folder-chip[data-tone="violet"] { border-color: #4B3673; background: #2A1E43; color: #E6DAFF; }
+[data-theme="dark"] .chat-search-folder-chip[data-tone="slate"] { border-color: #3E4A57; background: #242D36; color: #DCE3EA; }
+.chat-search-folder-chip[data-tone][aria-pressed="true"] { box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.28); }
+[data-theme="dark"] .chat-search-folder-chip[data-tone][aria-pressed="true"] { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.45); }
+/* 묶음 표시 고르기 — 색 6 · 아이콘 6 (각 44px) */
+.chat-search-folder-style {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-subtle);
+}
+.chat-search-folder-style[hidden] { display: none; }
+.chat-search-folder-style-label {
+  flex: 1 1 100%;
+  font-size: var(--fs-small);
+  font-weight: var(--fw-label);
+  color: var(--text-sub);
+}
+.chat-search-folder-tones,
+.chat-search-folder-icons { display: flex; flex-wrap: wrap; gap: 6px; }
+.chat-search-folder-tone {
+  width: var(--tap);
+  height: var(--tap);
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  color: #1B2A22;
+  font-size: 12px;
+  font-weight: var(--fw-label);
+  cursor: pointer;
+}
+.chat-search-folder-tone[data-tone="mint"] { background: #DCF3E6; color: #12503A; }
+.chat-search-folder-tone[data-tone="sky"] { background: #DDEBFB; color: #123A5C; }
+.chat-search-folder-tone[data-tone="amber"] { background: #FBEBD0; color: #5A3A0B; }
+.chat-search-folder-tone[data-tone="coral"] { background: #FBDDD8; color: #5E2018; }
+.chat-search-folder-tone[data-tone="violet"] { background: #E8DEFB; color: #3B1F63; }
+.chat-search-folder-tone[data-tone="slate"] { background: #E3E7EC; color: #24303C; }
+.chat-search-folder-tone[data-tone="none"] { background: var(--bg-elevated); color: var(--text-sub); border-color: var(--border); }
+[data-theme="dark"] .chat-search-folder-tone[data-tone="mint"] { background: #1C3A2E; color: #C9F2DD; }
+[data-theme="dark"] .chat-search-folder-tone[data-tone="sky"] { background: #1B2F45; color: #CFE6FF; }
+[data-theme="dark"] .chat-search-folder-tone[data-tone="amber"] { background: #3B2C13; color: #FBE6BE; }
+[data-theme="dark"] .chat-search-folder-tone[data-tone="coral"] { background: #3D1C17; color: #FFD8D1; }
+[data-theme="dark"] .chat-search-folder-tone[data-tone="violet"] { background: #2A1E43; color: #E6DAFF; }
+[data-theme="dark"] .chat-search-folder-tone[data-tone="slate"] { background: #242D36; color: #DCE3EA; }
+.chat-search-folder-tone[aria-pressed="true"] { border-color: var(--green-text); }
+.chat-search-folder-icon {
+  width: var(--tap);
+  height: var(--tap);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  color: var(--text-sub);
+  cursor: pointer;
+}
+.chat-search-folder-icon[aria-pressed="true"] { border-color: var(--green-solid); color: var(--green-text); }
+.chat-search-folder-icon:active { background: var(--fill-subtle); }
+
+/* ② 저장한 검색(말+기간) 고쳐 저장 */
+.chat-search-range-chip { display: inline-flex; align-items: center; gap: 2px; }
+.chat-search-range-edit-btn {
+  width: var(--tap);
+  height: var(--tap);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  color: var(--text-sub);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-label);
+  cursor: pointer;
+}
+.chat-search-range-edit-btn[aria-pressed="true"] { border-color: var(--green-solid); color: var(--green-text); }
+.chat-search-range-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--green-solid);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+}
+.chat-search-range-edit[hidden] { display: none; }
+.chat-search-range-edit-text {
+  flex: 1 1 140px;
+  min-width: 0;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-meta);
+  color: var(--text-sub);
+}
+.chat-search-range-edit-note {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: var(--fs-small);
+  color: #B42318;
+}
+.chat-search-range-edit-note[hidden] { display: none; }
+.chat-search-range-edit-btn-go,
+.chat-search-range-edit-btn-cancel {
+  flex: 0 0 auto;
+  min-height: var(--tap);
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  color: var(--text-sub);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-label);
+  cursor: pointer;
+}
+.chat-search-range-edit-btn-go { border-color: transparent; background: var(--green-solid); color: #FFFFFF; }
+.chat-search-range-edit-btn-go:active,
+.chat-search-range-edit-btn-cancel:active { background: var(--fill-subtle); }
+
+/* ③ 고정한 방 순서 바꾸기(‹ ›) */
+.chat-search-other-head { flex-wrap: wrap; row-gap: 6px; }
+.chat-search-other-head .chat-search-other-name { flex: 1 1 100%; }
+@media (min-width: 360px) {
+  .chat-search-other-head .chat-search-other-name { flex: 1 1 120px; }
+}
+.chat-search-other-room-move {
+  flex: 0 0 auto;
+  min-width: var(--tap);
+  width: var(--tap);
+  height: var(--tap);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  color: var(--text-sub);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.chat-search-other-room-move:disabled { opacity: 0.4; cursor: default; }
+.chat-search-other-room-move:active { background: var(--fill-subtle); }
