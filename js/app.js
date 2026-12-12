@@ -16688,7 +16688,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }).join('');
       chips.innerHTML = shown.map(({ q, i }) => `
       <span class="chat-search-pinned-chip is-folder">
-        <button class="chat-search-pin" type="button" data-chat-search-unpin="${i}" aria-pressed="true"
+        ${chatSearchPinnedToneDot(q)}<button class="chat-search-pin" type="button" data-chat-search-unpin="${i}" aria-pressed="true"
                 aria-label="${escapeHtml(q)} 저장 해제">${starIcon(true)}</button>
         <button class="chat-search-recent-text" type="button" data-chat-search-pinned="${i}"
                 aria-label="${escapeHtml(q)} 다시 검색">${escapeHtml(q)}</button>
@@ -16698,7 +16698,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } else {
       chips.innerHTML = shown.map(({ q, i }) => `
       <span class="chat-search-pinned-chip">
-        <button class="chat-search-pin" type="button" data-chat-search-unpin="${i}" aria-pressed="true"
+        ${chatSearchPinnedToneDot(q)}<button class="chat-search-pin" type="button" data-chat-search-unpin="${i}" aria-pressed="true"
                 aria-label="${escapeHtml(q)} 저장 해제">${starIcon(true)}</button>
         <button class="chat-search-recent-text" type="button" data-chat-search-pinned="${i}"
                 aria-label="${escapeHtml(q)} 다시 검색">${escapeHtml(q)}</button>
@@ -17016,6 +17016,13 @@ document.addEventListener('DOMContentLoaded', () => {
   function chatSearchFolderToneOf(folder) {
     const t = String((folder && folder.tone) || '');
     return CHAT_SEARCH_FOLDER_TONES.indexOf(t) >= 0 ? t : '';
+  }
+
+  /** v40.14 — 저장한 말 칩 앞에 붙는 묶음 색 점(없으면 빈 문자열). */
+  function chatSearchPinnedToneDot(query) {
+    const folder = chatSearchFolderById(chatSearchFolderOf(query));
+    const tone = folder ? chatSearchFolderToneOf(folder) : '';
+    return tone ? `<span class="chat-search-pinned-chip-dot" data-tone="${tone}" aria-hidden="true"></span>` : '';
   }
 
   function chatSearchFolderIconOf(folder) {
@@ -28161,6 +28168,9 @@ document.addEventListener('DOMContentLoaded', () => {
       chips: [...document.querySelectorAll('[data-chat-search-folder-filter]')].map((n) => ({
         id: n.dataset.chatSearchFolderFilter, tone: n.dataset.tone || '',
         icon: !!(n.querySelector('.chat-search-folder-ic')), text: n.textContent.trim()
+      })),
+      pinnedDots: [...document.querySelectorAll('.chat-search-pinned-chip-dot')].map((n) => ({
+        tone: n.dataset.tone, w: Math.round(n.getBoundingClientRect().width)
       }))
     }),
     startChatSearchRangeEdit: (i) => startChatSearchRangeEdit(i),

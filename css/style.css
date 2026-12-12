@@ -32401,3 +32401,26 @@ body.chat-crop-preview-open { overflow: hidden; }
 }
 .chat-search-other-room-move:disabled { opacity: 0.4; cursor: default; }
 .chat-search-other-room-move:active { background: var(--fill-subtle); }
+
+/* v40.14 ② — 저장한 말 칩 앞의 묶음 색 점(글자 대비를 건드리지 않는 표시) */
+.chat-search-pinned-chip-dot {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 10px;
+  height: 10px;
+  margin-left: 10px;
+  border-radius: 999px;
+  background: var(--border);
+}
+.chat-search-pinned-chip-dot[data-tone="mint"] { background: #1E8E63; }
+.chat-search-pinned-chip-dot[data-tone="sky"] { background: #2C6EA8; }
+.chat-search-pinned-chip-dot[data-tone="amber"] { background: #9A6212; }
+.chat-search-pinned-chip-dot[data-tone="coral"] { background: #B2453A; }
+.chat-search-pinned-chip-dot[data-tone="violet"] { background: #6B45A8; }
+.chat-search-pinned-chip-dot[data-tone="slate"] { background: #44525F; }
+[data-theme="dark"] .chat-search-pinned-chip-dot[data-tone="mint"] { background: #6ED3A4; }
+[data-theme="dark"] .chat-search-pinned-chip-dot[data-tone="sky"] { background: #7FB6EA; }
+[data-theme="dark"] .chat-search-pinned-chip-dot[data-tone="amber"] { background: #E9C173; }
+[data-theme="dark"] .chat-search-pinned-chip-dot[data-tone="coral"] { background: #F09A8C; }
+[data-theme="dark"] .chat-search-pinned-chip-dot[data-tone="violet"] { background: #C0A0F0; }
+[data-theme="dark"] .chat-search-pinned-chip-dot[data-tone="slate"] { background: #B8C4CF; }
