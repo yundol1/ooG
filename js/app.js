@@ -899,10 +899,16 @@ document.addEventListener('DOMContentLoaded', () => {
     chatSearchRangeEditNote: $('#chat-search-range-edit-note'),
     chatSearchRangeEditGo: $('#btn-chat-search-range-edit-go'),
     chatSearchRangeEditCancel: $('#btn-chat-search-range-edit-cancel'),
+    chatSearchRangeQuickNote: $('#chat-search-range-quick-note'),
     chatSearchFolderStyle: $('#chat-search-folder-style'),
     chatSearchFolderStyleLabel: $('#chat-search-folder-style-label'),
     chatSearchFolderTones: $('#chat-search-folder-tones'),
     chatSearchFolderIcons: $('#chat-search-folder-icons'),
+    /* v40.15 — 묶음 색·아이콘을 한 번에 보는 편집 판 · 저장한 검색 기간 빠른 버튼 */
+    chatSearchFolderBoardBtn: $('#btn-chat-search-folder-board-btn'),
+    chatSearchFolderBoard: $('#chat-search-folder-board'),
+    chatSearchFolderBoardList: $('#chat-search-folder-board-list'),
+    chatSearchRangeQuick: $('#chat-search-range-quick'),
     chatSearchRemote: $('#chat-search-remote'),
     chatSearchRemoteText: $('#chat-search-remote-text'),
     chatSearchRemoteOpen: $('#btn-chat-search-remote-open'),
@@ -8820,7 +8826,7 @@ document.addEventListener('DOMContentLoaded', () => {
    *  · 개발자 도구(예시 데이터·초기화)는 ?dev=1 에서만 DOM 에 그린다.
    *  · 행 48px · 구분선 좌우 16px · 그룹 사이 16px · 카드 없이 (styles 34-5).
    * ======================================================================== */
-  const APP_VERSION = 'v40.14';
+  const APP_VERSION = 'v40.15';
 
   /* 지금 보고 있는 설정 화면 — 'main' | 'notif' | 'theme' */
   let settingsView = 'main';
@@ -10864,6 +10870,13 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   if (el.chatSearchOtherList) {
     el.chatSearchOtherList.addEventListener('click', (e) => {
+      /* v40.15 — 고정한 방을 맨 위·맨 아래로 한 번에 */
+      const edgeRoom = e.target.closest('[data-chat-search-room-edge]');
+      if (edgeRoom) {
+        const res = moveChatSearchPinnedRoomEdge(edgeRoom.dataset.chatSearchRoomEdgeKey, edgeRoom.dataset.chatSearchRoomEdge);
+        if (!res.ok && res.reason === 'edge') showToast(res.edge === 'bottom' ? '이미 맨 아래예요' : '이미 맨 위예요', 'info');
+        return;
+      }
       /* v40.14 — 고정한 방의 순서 바꾸기(고정한 것끼리만) */
       const moveRoom = e.target.closest('[data-chat-search-room-move]');
       if (moveRoom) {
@@ -10935,6 +10948,26 @@ document.addEventListener('DOMContentLoaded', () => {
       if (tone) { setChatSearchFolderTone(chatSearchFolderFilter, tone.dataset.chatSearchFolderTone); return; }
       const icon = e.target.closest('[data-chat-search-folder-icon]');
       if (icon) setChatSearchFolderIcon(chatSearchFolderFilter, icon.dataset.chatSearchFolderIcon);
+    });
+  }
+  /* v40.15 — 묶음 색·아이콘을 한 번에 보는 편집 판: 색·아이콘을 그 자리에서 바꾸고, 묶음만 보기로 좁힌다. */
+  if (el.chatSearchFolderBoardBtn) {
+    el.chatSearchFolderBoardBtn.addEventListener('click', () => setChatSearchFolderBoard(!chatSearchFolderBoard));
+  }
+  if (el.chatSearchFolderBoard) {
+    el.chatSearchFolderBoard.addEventListener('click', (e) => {
+      const tone = e.target.closest('[data-chat-search-board-tone]');
+      if (tone) {
+        setChatSearchFolderTone(tone.dataset.chatSearchBoardId, tone.dataset.chatSearchBoardTone);
+        return;
+      }
+      const icon = e.target.closest('[data-chat-search-board-icon]');
+      if (icon) {
+        setChatSearchFolderIcon(icon.dataset.chatSearchBoardId, icon.dataset.chatSearchBoardIcon);
+        return;
+      }
+      const focus = e.target.closest('[data-chat-search-board-focus]');
+      if (focus) setChatSearchFolderFilter(focus.dataset.chatSearchBoardFocus);
     });
   }
   const createFolderNow = () => {
@@ -11009,6 +11042,14 @@ document.addEventListener('DOMContentLoaded', () => {
       if (edit) { startChatSearchRangeEdit(edit.dataset.chatSearchRangeEdit); return; }
       const chip = e.target.closest('[data-chat-search-range-i]');
       if (chip) chatSearchRangeApply(chip.dataset.chatSearchRangeI);
+    });
+  }
+  /* v40.15 — 저장한 검색 고치기: 말은 그대로 두고 기간만 빠르게 */
+  if (el.chatSearchRangeQuick) {
+    el.chatSearchRangeQuick.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-chat-search-range-quick]');
+      if (!btn || btn.disabled) return;
+      applyChatSearchRangeQuick(btn.dataset.chatSearchRangeQuick);
     });
   }
   /* v40.14 — 저장한 검색 고치기: 저장/취소 */
@@ -16556,7 +16597,7 @@ document.addEventListener('DOMContentLoaded', () => {
     box.hidden = !pinned.length && !elsewhere.length;
     if (!pinned.length && chatSearchPinnedOrdering) chatSearchPinnedOrdering = false;
     if (!pinned.length && chatSearchFolderMode) chatSearchFolderMode = false;
-    if (!pinned.length) { chatSearchFolderCreateOpen = false; chatSearchFolderRenameId = ''; }
+    if (!pinned.length) { chatSearchFolderCreateOpen = false; chatSearchFolderRenameId = ''; chatSearchFolderBoard = false; }
     if (el.chatSearchPinnedCount) el.chatSearchPinnedCount.textContent = String(pinned.length);
     /* v40.12 — '모든 방 N' = 이 기기에 저장한 말 전부(방을 넘어). 다른 방에 저장한 말이 있을 때만 보인다. */
     if (el.chatSearchPinnedAllToggle) {
@@ -16615,7 +16656,8 @@ document.addEventListener('DOMContentLoaded', () => {
     /* v40.14 — 골라 둔 묶음의 색·아이콘 고르기(묶음 관리 모드에서만) */
     const styleBox = el.chatSearchFolderStyle;
     if (styleBox) {
-      const on = !!(chatSearchFolderMode && chatSearchFolderFilter !== 'all' && chatSearchFolderFilter !== 'none'
+      const on = !!(chatSearchFolderMode && !chatSearchFolderBoard
+        && chatSearchFolderFilter !== 'all' && chatSearchFolderFilter !== 'none'
         && chatSearchFolderById(chatSearchFolderFilter));
       styleBox.hidden = !on;
       if (on) {
@@ -16639,6 +16681,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       }
     }
+    /* v40.15 — 모든 묶음의 색·아이콘을 한 번에 보는 편집 판 */
+    renderChatSearchFolderBoard(folders, counts);
     const active = chatSearchFolderById(chatSearchFolderFilter);
     const actions = el.chatSearchFolderActions;
     if (actions) {
@@ -16816,6 +16860,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let chatSearchFolderMap = null;
   let chatSearchFolderFilter = 'all';
   let chatSearchFolderMode = false;
+  let chatSearchFolderBoard = false;
   let chatSearchFolderCreateOpen = false;
   let chatSearchFolderRenameId = '';
   let chatSearchFolderError = '';
@@ -16824,6 +16869,8 @@ document.addEventListener('DOMContentLoaded', () => {
   let chatSearchRangeEdit = -1;
   let chatSearchRangeEditBackup = null;
   let chatSearchRangeEditNote = '';
+  /* v40.15 — 저장한 검색 고치기에서 기간만 빠르게 늘렸을 때의 안내 */
+  let chatSearchRangeQuickNote = '';
   let chatSearchPinnedRoomList = null;
   let chatSearchRemote = null;
 
@@ -17030,8 +17077,71 @@ document.addEventListener('DOMContentLoaded', () => {
     return CHAT_SEARCH_FOLDER_ICONS.indexOf(k) >= 0 ? k : 'folder';
   }
 
+  /* ---- v40.15 — 묶음 색·아이콘을 한 번에 보는 편집 판 ---- */
+  /** 편집 판을 열고 닫는다(묶음 관리 모드에서만 열린다). */
+  function setChatSearchFolderBoard(on) {
+    chatSearchFolderBoard = !!on && chatSearchFolderMode && chatSearchFolders().length > 0;
+    if (chatSearchFolderBoard) {
+      chatSearchFolderCreateOpen = false;
+      chatSearchFolderRenameId = '';
+      chatSearchFolderError = '';
+    }
+    renderChatSearchPinned();
+    return chatSearchFolderBoard;
+  }
+
+  /** 묶음 하나의 카드 — 색 7칸(없음 포함) · 아이콘 6칸을 한 줄에 모아 보여 준다(각 44px). */
+  function chatSearchFolderBoardCard(f, counts) {
+    const tone = chatSearchFolderToneOf(f);
+    const icon = chatSearchFolderIconOf(f);
+    const toneName = (t) => (t ? `색 ${t}` : '색 없음');
+    return `
+      <div class="chat-search-folder-board-card" data-chat-search-board-card="${escapeHtml(f.id)}">
+        <div class="chat-search-folder-board-head">
+          <span class="chat-search-folder-board-name"${tone ? ` data-tone="${tone}"` : ''}>
+            <span class="chat-search-folder-ic" aria-hidden="true">${ic(icon)}</span>${escapeHtml(f.name)}</span>
+          <span class="chat-search-folder-board-count">${counts[f.id] || 0}개</span>
+          <button class="chat-search-folder-board-focus" type="button" data-chat-search-board-focus="${escapeHtml(f.id)}"
+                  aria-label="${escapeHtml(f.name)} 묶음만 보기">이 묶음 보기</button>
+        </div>
+        <div class="chat-search-folder-board-tones" role="group" aria-label="${escapeHtml(f.name)} 묶음 색">
+          ${['', ...CHAT_SEARCH_FOLDER_TONES].map((t) => `
+            <button class="chat-search-folder-tone" type="button" data-chat-search-board-tone="${t}"
+                    data-chat-search-board-id="${escapeHtml(f.id)}" data-tone="${t || 'none'}"
+                    aria-pressed="${tone === t ? 'true' : 'false'}"
+                    aria-label="${escapeHtml(f.name)} ${toneName(t)}">${t ? '' : '없음'}</button>`).join('')}
+        </div>
+        <div class="chat-search-folder-board-icons" role="group" aria-label="${escapeHtml(f.name)} 묶음 아이콘">
+          ${CHAT_SEARCH_FOLDER_ICONS.map((k) => `
+            <button class="chat-search-folder-icon" type="button" data-chat-search-board-icon="${k}"
+                    data-chat-search-board-id="${escapeHtml(f.id)}"
+                    aria-pressed="${icon === k ? 'true' : 'false'}"
+                    aria-label="${escapeHtml(f.name)} 아이콘 ${k}">${ic(k)}</button>`).join('')}
+        </div>
+      </div>`;
+  }
+
+  function renderChatSearchFolderBoard(folders, counts) {
+    if (el.chatSearchFolderBoardBtn) {
+      el.chatSearchFolderBoardBtn.hidden = !(chatSearchFolderMode && folders.length);
+      el.chatSearchFolderBoardBtn.textContent = chatSearchFolderBoard ? '한 번에 닫기' : '색·아이콘';
+      el.chatSearchFolderBoardBtn.setAttribute('aria-pressed', chatSearchFolderBoard ? 'true' : 'false');
+      el.chatSearchFolderBoardBtn.setAttribute('aria-label', chatSearchFolderBoard
+        ? '묶음 색·아이콘 한 번에 보기 닫기' : `묶음 ${folders.length}개의 색·아이콘을 한 번에 고르기`);
+    }
+    const board = el.chatSearchFolderBoard;
+    if (!board) return;
+    const show = !!(chatSearchFolderBoard && chatSearchFolderMode && folders.length);
+    board.hidden = !show;
+    if (!show) { if (el.chatSearchFolderBoardList) el.chatSearchFolderBoardList.innerHTML = ''; return; }
+    if (el.chatSearchFolderBoardList) {
+      el.chatSearchFolderBoardList.innerHTML = folders.map((f) => chatSearchFolderBoardCard(f, counts)).join('');
+    }
+  }
+
   function setChatSearchFolderMode(on) {
     chatSearchFolderMode = !!on;
+    if (!chatSearchFolderMode) chatSearchFolderBoard = false;
     if (chatSearchFolderMode) {
       /* 목음을 나누는 중에는 저장한 말 전부가 보여야 어느 목음으로든 옮길 수 있다. */
       chatSearchFolderFilter = 'all';
@@ -17200,6 +17310,7 @@ document.addEventListener('DOMContentLoaded', () => {
     chatSearchRangeEditBackup = chatSearchRangeCombo();
     chatSearchRangeEdit = i;
     chatSearchRangeEditNote = '';
+    chatSearchRangeQuickNote = '';
     const it = list[i];
     chatSearch.query = it.q || '';
     chatSearch.from = it.from || '';
@@ -17219,6 +17330,7 @@ document.addEventListener('DOMContentLoaded', () => {
     chatSearchRangeEdit = -1;
     chatSearchRangeEditBackup = null;
     chatSearchRangeEditNote = '';
+    chatSearchRangeQuickNote = '';
     chatSearch.query = b.q || '';
     chatSearch.from = b.from || '';
     chatSearch.to = b.to || '';
@@ -17256,9 +17368,105 @@ document.addEventListener('DOMContentLoaded', () => {
     chatSearchRangeEdit = -1;
     chatSearchRangeEditBackup = null;
     chatSearchRangeEditNote = '';
+    chatSearchRangeQuickNote = '';
     renderChatSearchRanges();
     runChatSearch();
     return { ok: true, index: at, item: { q: c.q, from: c.from, to: c.to }, label: chatSearchRangeLabel(c) };
+  }
+
+  /* ---- v40.15 — 저장한 검색 고치기: 검색어는 그대로, 날짜만 빠르게 ---- */
+  function chatSearchDateISO(d) {
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  }
+
+  function chatSearchDateShift(iso, days) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+    if (!m) return '';
+    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    d.setDate(d.getDate() + Number(days || 0));
+    return chatSearchDateISO(d);
+  }
+
+  /**
+   * 기간만 빠르게 조정한다 — `before`(앞 7일) · `after`(뒤 7일) · `both`(앞뒤 30일) · `clear`(기간 비우기).
+   *  · 찾을 말(`chatSearch.query`)은 건드리지 않는다.
+   *  · 날짜가 비어 있으면 오늘을 기준으로 잡고, 미래 날짜는 오늘까지만 쓴다(대화가 아직 없다).
+   */
+  function applyChatSearchRangeQuick(kind) {
+    if (chatSearchRangeEdit < 0) return { ok: false, reason: 'none' };
+    const k = String(kind || '');
+    const today = chatSearchDateISO(new Date());
+    let from = String(chatSearch.from || '');
+    let to = String(chatSearch.to || '');
+    let note = '';
+    if (k === 'clear') {
+      if (!String(chatSearch.query || '').trim()) {
+        chatSearchRangeQuickNote = '찾을 말이 없으면 기간만 비울 수 없어요 · 말을 먼저 적어 주세요';
+        paintChatSearchRangeEdit();
+        return { ok: false, reason: 'empty_query', from, to };
+      }
+      from = '';
+      to = '';
+      note = '기간을 비웠어요 · 말은 그대로예요';
+    } else if (k === 'before' || k === 'after' || k === 'both') {
+      if (!from && !to) {
+        if (k === 'before') { from = chatSearchDateShift(today, -7); to = today; }
+        else if (k === 'after') { from = today; to = chatSearchDateShift(today, 7); }
+        else { from = chatSearchDateShift(today, -30); to = today; }
+      } else {
+        const anchorFrom = from || to;
+        const anchorTo = to || from;
+        if (k === 'before') from = chatSearchDateShift(anchorFrom, -7);
+        else if (k === 'after') to = chatSearchDateShift(anchorTo, 7);
+        else { from = chatSearchDateShift(anchorFrom, -30); to = chatSearchDateShift(anchorTo, 30); }
+      }
+    } else {
+      return { ok: false, reason: 'kind' };
+    }
+    /* 미래 날짜는 오늘까지만 · 앞뒤가 뒤집히면 바로잡는다. */
+    let clamped = false;
+    if (to && to > today) { to = today; clamped = true; }
+    if (from && to && from > to) { const swap = from; from = to; to = swap; }
+    /* 안내는 날짜만 짧게 — 칩 라벨(말 · 기간)과 섞이지 않게. */
+    const shortDate = (v) => {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || ''));
+      return m ? `${Number(m[2])}/${Number(m[3])}` : '';
+    };
+    const span = from && to ? `${shortDate(from)}~${shortDate(to)}`
+      : (from ? `${shortDate(from)}~` : (to ? `~${shortDate(to)}` : '기간 없음'));
+    if (!note && clamped) note = `오늘 이후는 대화가 없어 ${span} 로 오늘까지만 채웠어요`;
+    if (!note) note = `${span} 로 늘렸어요`;
+    chatSearch.from = from;
+    chatSearch.to = to;
+    if (el.chatSearchFrom) el.chatSearchFrom.value = from;
+    if (el.chatSearchTo) el.chatSearchTo.value = to;
+    document.querySelectorAll('[data-chat-search-range]').forEach((n) => n.classList.remove('on'));
+    chatSearchRangeQuickNote = `${note} · 저장을 누르면 이 기간으로 바뀌어요`;
+    runChatSearch();
+    paintChatSearchRangeEdit();
+    return { ok: true, kind: k, from, to, clamped, note: chatSearchRangeQuickNote };
+  }
+
+  function paintChatSearchRangeQuick() {
+    const box = el.chatSearchRangeQuick;
+    if (!box) return;
+    const on = chatSearchRangeEdit >= 0;
+    box.hidden = !on;
+    if (!on) return;
+    const clearBtn = box.querySelector('[data-chat-search-range-quick="clear"]');
+    if (clearBtn) clearBtn.disabled = !(chatSearch.from || chatSearch.to);
+    const before = box.querySelector('[data-chat-search-range-quick="before"]');
+    const after = box.querySelector('[data-chat-search-range-quick="after"]');
+    const both = box.querySelector('[data-chat-search-range-quick="both"]');
+    if (before) before.setAttribute('aria-label', chatSearch.from ? '시작일을 7일 앞으로 늘리기' : '오늘까지 최근 7일로 잡기');
+    if (after) after.setAttribute('aria-label', chatSearch.to ? '끝날짜를 7일 뒤로 늘리기' : '오늘부터 7일로 잡기');
+    if (both) both.setAttribute('aria-label', chatSearch.from || chatSearch.to ? '기간을 앞뒤로 30일 늘리기' : '최근 30일로 잡기');
+    const note = el.chatSearchRangeQuickNote;
+    if (note) {
+      note.textContent = chatSearchRangeQuickNote || '';
+      note.hidden = !chatSearchRangeQuickNote;
+    }
   }
 
   function paintChatSearchRangeEdit() {
@@ -17266,6 +17474,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!bar) return;
     const on = chatSearchRangeEdit >= 0;
     bar.hidden = !on;
+    paintChatSearchRangeQuick();
     if (!on) return;
     const item = chatSearchRangeLoad()[chatSearchRangeEdit];
     if (el.chatSearchRangeEditText) {
@@ -17444,6 +17653,22 @@ document.addEventListener('DOMContentLoaded', () => {
     return { ok: true, from: i, to: j, rooms: list.slice() };
   }
 
+  /* v40.15 — 고정한 방을 맨 위·맨 아래로 한 번에 옮긴다(고정한 것끼리 · 이미 끝이면 잠금). */
+  function moveChatSearchPinnedRoomEdge(key, edge) {
+    const list = chatSearchPinnedRoomsLoad().slice();
+    const k = String(key || '');
+    const i = list.indexOf(k);
+    const to = edge === 'bottom' ? list.length - 1 : 0;
+    if (i < 0) return { ok: false, reason: 'none' };
+    if (to < 0 || i === to) return { ok: false, reason: 'edge', at: i, rooms: list.slice() };
+    const [moved] = list.splice(i, 1);
+    list.splice(to, 0, moved);
+    chatSearchPinnedRoomList = list;
+    chatSearchPinnedRoomsSave();
+    renderChatSearchRecent();
+    return { ok: true, edge: edge === 'bottom' ? 'bottom' : 'top', from: i, to, rooms: list.slice() };
+  }
+
   /* v40.11 — 다른 방(group:·event:·dm:)에 쌓인 최근 검색어 보기 · v40.13 — 방 고정 */
   function chatSearchRoomLabel(key) {
     const k = String(key || '');
@@ -17519,14 +17744,26 @@ document.addEventListener('DOMContentLoaded', () => {
       list.innerHTML = '<p class="chat-search-other-empty">다른 방에 쌓인 최근 검색어가 없어요</p>';
       return;
     }
-    list.innerHTML = rooms.map((room) => `
+    const pinnedOrder = chatSearchPinnedRoomsLoad();
+    list.innerHTML = rooms.map((room) => {
+      const at = pinnedOrder.indexOf(room.key);
+      const last = pinnedOrder.length - 1;
+      /* v40.15 — 고정한 방이 2개 이상일 때만 맨 위·맨 아래 단추(44px · 끝은 잠금). */
+      const edges = room.pinnedRoom && pinnedOrder.length > 1 ? `
+          <button class="chat-search-other-room-edge" type="button" data-chat-search-room-edge="top"
+                  data-chat-search-room-edge-key="${escapeHtml(room.key)}"
+                  aria-label="${escapeHtml(room.label)} 고정 순서 맨 위로"${at === 0 ? ' disabled' : ''}>맨 위</button>
+          <button class="chat-search-other-room-edge" type="button" data-chat-search-room-edge="bottom"
+                  data-chat-search-room-edge-key="${escapeHtml(room.key)}"
+                  aria-label="${escapeHtml(room.label)} 고정 순서 맨 아래로"${at === last ? ' disabled' : ''}>맨 아래</button>` : '';
+      return `
       <div class="chat-search-other-room" data-chat-search-other-room="${escapeHtml(room.key)}">
         <div class="chat-search-other-head">
           <span class="chat-search-other-name" data-chat-search-other-name="${escapeHtml(room.key)}">${escapeHtml(room.label)}</span>
           ${room.pinnedRoom ? `<button class="chat-search-other-room-move" type="button" data-chat-search-room-move="${escapeHtml(room.key)}"
-                  data-chat-search-room-dir="-1" aria-label="${escapeHtml(room.label)} 고정 순서 위로"${chatSearchPinnedRoomsLoad().indexOf(room.key) === 0 ? ' disabled' : ''}>&lsaquo;</button>
+                  data-chat-search-room-dir="-1" aria-label="${escapeHtml(room.label)} 고정 순서 위로"${at === 0 ? ' disabled' : ''}>&lsaquo;</button>
           <button class="chat-search-other-room-move" type="button" data-chat-search-room-move="${escapeHtml(room.key)}"
-                  data-chat-search-room-dir="1" aria-label="${escapeHtml(room.label)} 고정 순서 아래로"${chatSearchPinnedRoomsLoad().indexOf(room.key) === chatSearchPinnedRoomsLoad().length - 1 ? ' disabled' : ''}>&rsaquo;</button>` : ''}
+                  data-chat-search-room-dir="1" aria-label="${escapeHtml(room.label)} 고정 순서 아래로"${at === last ? ' disabled' : ''}>&rsaquo;</button>` : ''}${edges}
           <button class="chat-search-other-pin" type="button" data-chat-search-pin-room="${escapeHtml(room.key)}"
                   aria-pressed="${room.pinnedRoom ? 'true' : 'false'}"
                   aria-label="${escapeHtml(room.label)} ${room.pinnedRoom ? '고정 해제' : '목록 위에 고정'}">${room.pinnedRoom ? '고정됨' : '고정'}</button>
@@ -17543,7 +17780,8 @@ document.addEventListener('DOMContentLoaded', () => {
           <button class="chat-search-other-chip" type="button" data-chat-search-other="${escapeHtml(room.key)}"
                   data-chat-search-other-index="${i}" aria-label="${escapeHtml(q)} — 이 방에서 검색"><span>${escapeHtml(q)}</span></button>`).join('')}
         </div>
-      </div>`).join('');
+      </div>`;
+    }).join('');
   }
 
   function setChatSearchOtherOpen(open) {
@@ -17646,10 +17884,26 @@ document.addEventListener('DOMContentLoaded', () => {
     if (target.kind === 'group') openGroupChat(target.id);
     else if (target.kind === 'event') openEventChat(target.id);
     else openChatRoom(target.id);
+    /* v40.15 — 옮긴 뒤에는 **그 방의 자료**로 결과 목록을 한 번 더 만든다.
+       (시트가 보던 목록과 같은 조건이라, 막대의 N / M 이 그 방의 전체 검색 결과와 어긍나지 않는다) */
+    let roomRows = [];
+    try {
+      const res = store.searchChatMessages(chatSearchScopeForKey(remote.key), {
+        query: q,
+        from: chatSearch.from || '',
+        to: chatSearch.to || '',
+        photosOnly: !!chatSearch.photosOnly
+      });
+      roomRows = res.rows || [];
+    } catch (e) { roomRows = []; }
+    const jumpRows = roomRows.length ? roomRows : rows;
     /* 방이 그려진 다음에 그 말로 이동한다(대화방은 열 때 맨 아래로 스크롤한다). */
-    const jumped = startChatSearchJump(rows, q, id);
+    const jumped = startChatSearchJump(jumpRows, q, id);
     setTimeout(() => { if (chatSearchJump.active) goChatSearchJump(chatSearchJump.at); }, 180);
-    return { ok: true, kind: target.kind, id: target.id, label: target.label, jumped: !!jumped };
+    return {
+      ok: true, kind: target.kind, id: target.id, label: target.label, jumped: !!jumped,
+      rows: jumpRows.length, total: (chatSearchJump.ids || []).length
+    };
   }
 
   /* v40.11 — 모든 방 지우기(두 번 눌러 확인). 저장한 검색어(저장)는 남긴다. */
@@ -17776,6 +18030,7 @@ document.addEventListener('DOMContentLoaded', () => {
     chatSearchRemote = null;
     chatSearchFolderFilter = 'all';
     chatSearchFolderMode = false;
+    chatSearchFolderBoard = false;
     chatSearchFolderCreateOpen = false;
     chatSearchFolderRenameId = '';
     chatSearchFolderError = '';
@@ -17783,6 +18038,7 @@ document.addEventListener('DOMContentLoaded', () => {
     chatSearchRangeEdit = -1;
     chatSearchRangeEditBackup = null;
     chatSearchRangeEditNote = '';
+    chatSearchRangeQuickNote = '';
     disarmChatSearchClearAll();
     renderChatSearchRecent();
     runChatSearch();
@@ -17805,6 +18061,7 @@ document.addEventListener('DOMContentLoaded', () => {
     chatSearchRangeEdit = -1;
     chatSearchRangeEditBackup = null;
     chatSearchRangeEditNote = '';
+    chatSearchRangeQuickNote = '';
     if (el.chatSearchScope) el.chatSearchScope.textContent = chatSearchScopeName();
     /* v40.9 — 방 키는 닫은 뒤에도 알아야 한다(최근 검색어가 방별로 쌓인다). */
     chatSearch.lastScope = chatSearch.scope || chatSearch.lastScope;
@@ -25967,6 +26224,12 @@ document.addEventListener('DOMContentLoaded', () => {
   let gpBulkUndoStale = false;
   /* v40.14 — 사진 설명으로 앨범 안에서 찾기(검색어는 앨범을 새로 열면 비운다). */
   let gpCaptionQuery = '';
+  /* v40.15 (52일차 · Sprint 52) — 설명 검색으로 **찾은 말**을 기억해 두고 칩으로 꺼낸다.
+     `oog.groupAlbum.recentQueries.v1` · 중복 없이 최신 것이 앞 · 최대 6개. */
+  const GP_RECENT_QUERIES_KEY = 'oog.groupAlbum.recentQueries.v1';
+  const GP_RECENT_QUERIES_MAX = 6;
+  const GP_CAPTION_QUERY_MAX = 40;
+  let gpRecentQueries = null;
 
   function gpRecentCaptionsLoad() {
     if (gpRecentCaptions) return gpRecentCaptions;
@@ -26122,6 +26385,94 @@ document.addEventListener('DOMContentLoaded', () => {
     return { ok: true, restored: n, captions: snap.captions.slice(), remaining: gpBulkUndoStack.length };
   }
 
+  /* ---- v40.15 — 최근에 찾은 말(설명 검색 기억) ---- */
+  function gpRecentQueriesLoad() {
+    if (gpRecentQueries) return gpRecentQueries;
+    gpRecentQueries = [];
+    try {
+      const raw = window.localStorage.getItem(GP_RECENT_QUERIES_KEY);
+      const list = raw ? JSON.parse(raw) : [];
+      const seen = new Set();
+      (Array.isArray(list) ? list : []).forEach((v) => {
+        const s = String(v || '').trim().slice(0, GP_CAPTION_QUERY_MAX);
+        if (!s || seen.has(s.toLowerCase())) return;
+        seen.add(s.toLowerCase());
+        if (gpRecentQueries.length < GP_RECENT_QUERIES_MAX) gpRecentQueries.push(s);
+      });
+    } catch (e) { gpRecentQueries = []; }
+    return gpRecentQueries;
+  }
+
+  function gpRecentQueriesSave() {
+    try {
+      window.localStorage.setItem(GP_RECENT_QUERIES_KEY, JSON.stringify(gpRecentQueries || []));
+    } catch (e) { /* 저장을 막아 둔 브라우저에서는 이번 화면만 기억한다 */ }
+  }
+
+  /** 찾은 말을 기억한다 — 중복 없이 최신 것이 앞, 최대 6개. */
+  function gpRecentQueriesRemember(text) {
+    const s = String(text || '').trim().slice(0, GP_CAPTION_QUERY_MAX);
+    if (!s) return gpRecentQueriesLoad().slice();
+    const list = gpRecentQueriesLoad().filter((v) => v.toLowerCase() !== s.toLowerCase());
+    list.unshift(s);
+    gpRecentQueries = list.slice(0, GP_RECENT_QUERIES_MAX);
+    gpRecentQueriesSave();
+    renderGpCaptionRecentQueries();
+    return gpRecentQueries.slice();
+  }
+
+  function gpRecentQueriesForget(index) {
+    const list = gpRecentQueriesLoad().slice();
+    const i = Number(index);
+    if (!Number.isInteger(i) || i < 0 || i >= list.length) return false;
+    list.splice(i, 1);
+    gpRecentQueries = list;
+    gpRecentQueriesSave();
+    renderGpCaptionRecentQueries();
+    return true;
+  }
+
+  function gpRecentQueriesClear() {
+    const had = gpRecentQueriesLoad().length;
+    gpRecentQueries = [];
+    gpRecentQueriesSave();
+    renderGpCaptionRecentQueries();
+    return had;
+  }
+
+  /** 최근에 찾은 말 줄 — 사진이 있고 기억한 말이 있을 때만 보인다(각 칩 44px). */
+  function renderGpCaptionRecentQueries() {
+    const row = gpNode('gp-caption-recent-row');
+    const list = gpNode('gp-caption-recent-list');
+    if (!row || !list) return;
+    const queries = gpRecentQueriesLoad();
+    const photos = gpPhotos();
+    row.hidden = !(photos.length && queries.length);
+    if (row.hidden) { list.innerHTML = ''; return; }
+    const cur = gpCaptionQuery.trim().toLowerCase();
+    list.innerHTML = queries.map((q, i) => `
+      <span class="gp-caption-recent-chip">
+        <button class="gp-caption-recent-text" type="button" data-gp-caption-recent="${i}"
+                aria-pressed="${cur && q.toLowerCase() === cur ? 'true' : 'false'}"
+                aria-label="최근에 찾은 말 ${escapeHtml(q)} 다시 찾기">${escapeHtml(q)}</button>
+        <button class="gp-caption-recent-del" type="button" data-gp-caption-recent-del="${i}"
+                aria-label="최근에 찾은 말 ${escapeHtml(q)} 지우기">&times;</button>
+      </span>`).join('');
+    const clearBtn = gpNode('btn-gp-caption-recent-clear');
+    if (clearBtn) clearBtn.setAttribute('aria-label', `최근에 찾은 말 ${queries.length}개 모두 지우기`);
+  }
+
+  /** 칩을 눌러 그 말로 바로 찾는다(그 말을 다시 맨 앞으로). */
+  function applyGpRecentQuery(index) {
+    const q = gpRecentQueriesLoad()[Number(index)];
+    if (!q) return false;
+    setGpCaptionQuery(q);
+    gpRecentQueriesRemember(q);
+    const input = gpNode('gp-caption-search');
+    if (input) { try { input.focus({ preventScroll: true }); input.setSelectionRange(input.value.length, input.value.length); } catch (e) { /* 그대로 */ } }
+    return true;
+  }
+
   /* ---- v40.14 — 사진 설명으로 앨범 안에서 찾기 ---- */
   function gpCaptionQueryGet() { return gpCaptionQuery; }
 
@@ -26133,7 +26484,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   /** 검색어를 넣거나 지운다 — 격자·설명 카드만 다시 그리므로 입력칸 포커스·커서는 그대로다. */
   function setGpCaptionQuery(v) {
-    gpCaptionQuery = String(v == null ? '' : v).slice(0, 40);
+    gpCaptionQuery = String(v == null ? '' : v).slice(0, GP_CAPTION_QUERY_MAX);
     const input = gpNode('gp-caption-search');
     if (input && input.value !== gpCaptionQuery) input.value = gpCaptionQuery;
     renderGroupProfilePhotos();
@@ -26263,12 +26614,22 @@ document.addEventListener('DOMContentLoaded', () => {
     if (count) count.textContent = `${photos.length}/${GP_PHOTO_MAX}`;
     const hint = gpNode('gp-photo-hint');
     if (hint) {
-      const filtering = gpAlbumFilterGet() === 'captioned';
-      hint.textContent = photos.length
-        ? (photos.length === 1 ? '이 사진이 이 모임의 대표 사진이에요.'
-          : (filtering ? '보이는 사진끼리 끌어서 자리를 바꿀 수 있어요 · 숨은 사진 자리는 그대로예요.'
-            : '끌어서 순서를 바꿀 수 있어요 · 첫 번째 사진이 이 모임의 대표 사진이에요.'))
-        : '첫 번째 사진이 이 모임의 대표 사진이 돼요.';
+      const filtering0 = gpAlbumFilterGet() === 'captioned';
+      const searching0 = !!gpCaptionQuery.trim();
+      const many = gpVisiblePhotos().length > 1;
+      /* v40.15 — '설명 있음' 과 찾기를 함께 걸었을 때 무엇이 바뀌고 무엇이 그대로인지 한 줄로 알린다. */
+      hint.textContent = !photos.length ? '첫 번째 사진이 이 모임의 대표 사진이 돼요.'
+        : (photos.length === 1 ? '이 사진이 이 모임의 대표 사진이에요.'
+          : (filtering0 && searching0
+            ? (many ? "'설명 있음'과 찾기를 함께 걸었어요 · 보이는 사진끼리만 자리를 바꾸고 사진 번호는 원래 순서예요."
+              : "'설명 있음'과 찾기로 보이는 사진이 한 장뿐이에요 · 조건을 풀면 더 바꿀 수 있어요.")
+            : (filtering0
+              ? (many ? '보이는 사진끼리 끌어서 자리를 바꿀 수 있어요 · 숨은 사진 자리는 그대로예요.'
+                : '설명 있는 사진이 한 장뿐이에요 · 자리를 바꾸려면 전체로 보세요.')
+              : (searching0
+                ? (many ? '찾은 사진끼리 끌어서 자리를 바꿀 수 있어요 · 사진 번호는 원래 순서예요.'
+                  : '찾은 사진이 한 장뿐이에요 · 찾기를 지우면 모두 보여요.')
+                : '끌어서 순서를 바꿀 수 있어요 · 첫 번째 사진이 이 모임의 대표 사진이에요.'))));
     }
     /* v40.9 — 위에는 **썸네일 두 열 격자**, 아래에는 **사진별 설명 따로 모음**.
        설명은 사진과 같은 번호로 그려지므로, 순서를 바꾸거나 사진을 빼면 설명도 함께 따라가고
@@ -26343,9 +26704,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if (searchClear) searchClear.hidden = !gpCaptionQuery;
     const searchCount = gpNode('gp-caption-search-count');
     if (searchCount) {
-      searchCount.textContent = query ? `설명에 이 말이 든 사진 ${visible.length}장` : '';
+      searchCount.textContent = query
+        ? `설명에 이 말이 든 사진 ${visible.length}장${filter === 'captioned' ? ' · 설명 있음만 보는 중' : ''}`
+        : '';
       searchCount.hidden = !query;
     }
+    renderGpCaptionRecentQueries();
     const queryEmpty = gpNode('gp-caption-search-empty');
     if (queryEmpty) queryEmpty.hidden = !(photos.length && query && !visible.length);
     const queryEmptyText = gpNode('gp-caption-search-empty-text');
@@ -26364,9 +26728,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (grid) {
       const cells = visible.map((p) => {
         const i = photos.indexOf(p);
+        /* v40.15 — 찾기·거르기가 걸리면 보이는 칸 사이 자리 바꾸기만 되고 사진 번호는 원래 순서다. */
+        const narrowed = filter === 'captioned' || !!query;
         const dragNote = visible.length > 1
-          ? (filter === 'all' ? ' · 끌어서 순서 바꾸기 (화살표 키로도 옮길 수 있어요)'
-            : ' · 보이는 사진끼리 끌어서 자리 바꾸기 (화살표 키로도)') : '';
+          ? (narrowed ? ' · 보이는 사진끼리 끌어서 자리 바꾸기 (화살표 키로도)'
+            : ' · 끌어서 순서 바꾸기 (화살표 키로도 옮길 수 있어요)') : '';
         return `
       <div class="gp-photo-cell ${i === 0 ? 'is-cover' : ''}" data-gp-photo-index="${i}" tabindex="0" role="listitem"
            aria-label="${i + 1}번째 사진${i === 0 ? ' · 이 모임의 대표 사진' : ''}${dragNote}">
@@ -26755,6 +27121,23 @@ document.addEventListener('DOMContentLoaded', () => {
       clearGpCaptionQuery();
       return;
     }
+    const recentPick = e.target.closest('[data-gp-caption-recent]');
+    if (recentPick) {
+      applyGpRecentQuery(recentPick.dataset.gpCaptionRecent);
+      return;
+    }
+    const recentDel = e.target.closest('[data-gp-caption-recent-del]');
+    if (recentDel) {
+      gpRecentQueriesForget(Number(recentDel.dataset.gpCaptionRecentDel));
+      const input = gpNode('gp-caption-search');
+      if (input) { try { input.focus({ preventScroll: true }); } catch (err) { /* 그대로 */ } }
+      return;
+    }
+    if (e.target.closest('#btn-gp-caption-recent-clear')) {
+      const had = gpRecentQueriesClear();
+      if (had) showToast('최근에 찾은 말을 모두 지웠어요', 'info');
+      return;
+    }
     if (e.target.closest('#btn-gp-caption-search-reset')) {
       clearGpCaptionQuery();
       const input = gpNode('gp-caption-search');
@@ -26805,8 +27188,27 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('input', (e) => {
     const input = e.target.closest('#gp-caption-search');
     if (!input) return;
-    gpCaptionQuery = String(input.value || '').slice(0, 40);
+    gpCaptionQuery = String(input.value || '').slice(0, GP_CAPTION_QUERY_MAX);
     renderGroupProfilePhotos();
+  });
+
+  /* v40.15 — 찾은 말을 기억한다: Enter 로 찾거나 칸을 떠날 때(값이 바뀐 change) 한 번. */
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    const input = e.target.closest && e.target.closest('#gp-caption-search');
+    if (!input) return;
+    const q = String(input.value || '').trim();
+    if (!q) return;
+    e.preventDefault();
+    gpRecentQueriesRemember(q);
+  });
+
+  document.addEventListener('change', (e) => {
+    const input = e.target.closest && e.target.closest('#gp-caption-search');
+    if (!input) return;
+    const q = String(input.value || '').trim();
+    if (!q) return;
+    gpRecentQueriesRemember(q);
   });
 
   /* v40.6 — 모임 사진 순서: 포인터로 끌어 놓기(손가락·마우스 공통) + 키보드 화살표.
@@ -26853,9 +27255,14 @@ document.addEventListener('DOMContentLoaded', () => {
     return true;
   }
 
-  /** 거르기 상태에 따라 순서 바꾸기 방식을 가른다 — 전체는 옮기기, 거른 채로는 자리 맞바꾸기. */
+  /** 거르기 상태에 따라 순서 바꾸기 방식을 가른다 — 전체는 옮기기, 거른 채로는 자리 맞바꾸기.
+   *  v40.15 — 설명 검색으로 좁힌 채로도 같은 규칙(보이는 칸끼리 자리만)을 쓴다. */
+  function gpNarrowedView() {
+    return gpAlbumFilterGet() === 'captioned' || !!gpCaptionQuery.trim();
+  }
+
   function gpCommitReorder(from, to) {
-    if (gpAlbumFilterGet() === 'all') return gpReorder(from, to);
+    if (!gpNarrowedView()) return gpReorder(from, to);
     return gpSwapVisible(from, to);
   }
 
@@ -26966,7 +27373,7 @@ document.addEventListener('DOMContentLoaded', () => {
         : (e.key === 'ArrowLeft' || e.key === 'ArrowUp') ? -1 : 0;
       if (!dir || !Number.isInteger(from)) return;
       e.preventDefault();
-      const to = gpAlbumFilterGet() === 'all' ? from + dir : gpVisibleNeighbor(from, dir);
+      const to = gpNarrowedView() ? gpVisibleNeighbor(from, dir) : from + dir;
       if (to < 0 || to >= gpPhotos().length) return;
       if (!gpCommitReorder(from, to)) return;
       setTimeout(() => {
@@ -28199,6 +28606,53 @@ document.addEventListener('DOMContentLoaded', () => {
     }),
     jumpChatSearchRemoteResult: (id) => jumpChatSearchRemoteResult(id),
     getChatSearchRemote: () => (chatSearchRemote ? { key: chatSearchRemote.key, label: chatSearchRemote.label } : null),
+    /* v40.15 — 묶음 색·아이콘 한 번에 편집 판 · 기간 빠른 늘리기 · 고정한 방 맨 위/맨 아래 */
+    setChatSearchFolderBoard: (on) => setChatSearchFolderBoard(on),
+    getChatSearchFolderBoard: () => chatSearchFolderBoard,
+    moveChatSearchPinnedRoomEdge: (key, edge) => moveChatSearchPinnedRoomEdge(key, edge),
+    applyChatSearchRangeQuick: (kind) => applyChatSearchRangeQuick(kind),
+    getChatSearchRangeQuickState: () => ({
+      hidden: el.chatSearchRangeQuick ? el.chatSearchRangeQuick.hidden : null,
+      note: chatSearchRangeQuickNote,
+      noteText: el.chatSearchRangeQuickNote ? el.chatSearchRangeQuickNote.textContent : '',
+      from: chatSearch.from, to: chatSearch.to, query: chatSearch.query,
+      editing: chatSearchRangeEdit,
+      btns: [...document.querySelectorAll('[data-chat-search-range-quick]')].map((n) => {
+        const r = n.getBoundingClientRect();
+        return { kind: n.dataset.chatSearchRangeQuick, disabled: !!n.disabled, text: n.textContent.trim(),
+                 w: Math.round(r.width), h: Math.round(r.height) };
+      })
+    }),
+    getChatSearchFolderBoardState: () => ({
+      open: chatSearchFolderBoard,
+      btn: el.chatSearchFolderBoardBtn ? (() => {
+        const r = el.chatSearchFolderBoardBtn.getBoundingClientRect();
+        return { hidden: el.chatSearchFolderBoardBtn.hidden, text: el.chatSearchFolderBoardBtn.textContent.trim(),
+                 pressed: el.chatSearchFolderBoardBtn.getAttribute('aria-pressed'),
+                 w: Math.round(r.width), h: Math.round(r.height) };
+      })() : null,
+      panelHidden: el.chatSearchFolderBoard ? el.chatSearchFolderBoard.hidden : null,
+      cards: [...document.querySelectorAll('[data-chat-search-board-card]')].map((card) => ({
+        id: card.dataset.chatSearchBoardCard,
+        name: (card.querySelector('.chat-search-folder-board-name') || {}).textContent || '',
+        tone: (card.querySelector('.chat-search-folder-board-name') || { dataset: {} }).dataset.tone || '',
+        tones: [...card.querySelectorAll('[data-chat-search-board-tone]')].map((n) => {
+          const r = n.getBoundingClientRect();
+          return { tone: n.dataset.chatSearchBoardTone, pressed: n.getAttribute('aria-pressed'),
+                   w: Math.round(r.width), h: Math.round(r.height) };
+        }),
+        icons: [...card.querySelectorAll('[data-chat-search-board-icon]')].map((n) => {
+          const r = n.getBoundingClientRect();
+          return { icon: n.dataset.chatSearchBoardIcon, pressed: n.getAttribute('aria-pressed'),
+                   w: Math.round(r.width), h: Math.round(r.height) };
+        })
+      }))
+    }),
+    getChatSearchRoomEdgeBtns: () => [...document.querySelectorAll('[data-chat-search-room-edge]')].map((n) => {
+      const r = n.getBoundingClientRect();
+      return { key: n.dataset.chatSearchRoomEdgeKey, edge: n.dataset.chatSearchRoomEdge,
+               disabled: !!n.disabled, text: n.textContent.trim(), w: Math.round(r.width), h: Math.round(r.height) };
+    }),
     closeChatSearchJump: () => { clearChatSearchJump(); return { ok: true }; },
     jumpToChatResult: (id) => startChatSearchJump(chatSearch.rows, chatSearch.query, id),
     /* v40.9 — 최근 검색어는 대화방별. 키를 주면 그 방 것만 본다(검사·진단용). */
@@ -28572,6 +29026,33 @@ document.addEventListener('DOMContentLoaded', () => {
     setGpCaptionQuery: (v) => setGpCaptionQuery(v),
     clearGpCaptionQuery: () => clearGpCaptionQuery(),
     getGpCaptionQuery: () => gpCaptionQuery,
+    /* v40.15 — 최근에 찾은 말(설명 검색 기억) */
+    rememberGpCaptionQuery: (q) => gpRecentQueriesRemember(q),
+    getGpRecentQueries: () => gpRecentQueriesLoad().slice(),
+    applyGpRecentQuery: (i) => applyGpRecentQuery(i),
+    forgetGpRecentQuery: (i) => gpRecentQueriesForget(i),
+    clearGpRecentQueries: () => gpRecentQueriesClear(),
+    getGpCaptionRecentState: () => {
+      const row = gpNode('gp-caption-recent-row');
+      const clearBtn = gpNode('btn-gp-caption-recent-clear');
+      const box = (n) => (n ? (() => { const r = n.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; })() : null);
+      return {
+        queries: gpRecentQueriesLoad().slice(),
+        rowHidden: row ? row.hidden : null,
+        chips: [...document.querySelectorAll('[data-gp-caption-recent]')].map((n) => {
+          const r = n.getBoundingClientRect();
+          return { i: Number(n.dataset.gpCaptionRecent), text: n.textContent.trim(),
+                   pressed: n.getAttribute('aria-pressed'), w: Math.round(r.width), h: Math.round(r.height) };
+        }),
+        dels: [...document.querySelectorAll('[data-gp-caption-recent-del]')].map((n) => {
+          const r = n.getBoundingClientRect();
+          return { i: Number(n.dataset.gpCaptionRecentDel), w: Math.round(r.width), h: Math.round(r.height) };
+        }),
+        clear: clearBtn ? { text: clearBtn.textContent.trim(), ...box(clearBtn) } : null,
+        hint: (gpNode('gp-photo-hint') || {}).textContent || '',
+        countText: (gpNode('gp-caption-search-count') || {}).textContent || ''
+      };
+    },
     getGpCaptionSearchState: () => {
       const row = gpNode('gp-caption-search-row');
       const input = gpNode('gp-caption-search');
