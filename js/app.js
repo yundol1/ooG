@@ -26491,7 +26491,11 @@ document.addEventListener('DOMContentLoaded', () => {
     return gpCaptionQuery;
   }
 
-  function clearGpCaptionQuery() { return setGpCaptionQuery(''); }
+  function clearGpCaptionQuery() {
+    const q = gpCaptionQuery.trim();
+    if (q) gpRecentQueriesRemember(q);
+    return setGpCaptionQuery('');
+  }
 
   /** 지금 화면에 보이는 사진들(거르기 적용) — 격자·설명 카드·일괄 적용이 같은 목록을 본다. */
   function gpVisiblePhotos() {
@@ -27203,13 +27207,8 @@ document.addEventListener('DOMContentLoaded', () => {
     gpRecentQueriesRemember(q);
   });
 
-  document.addEventListener('change', (e) => {
-    const input = e.target.closest && e.target.closest('#gp-caption-search');
-    if (!input) return;
-    const q = String(input.value || '').trim();
-    if (!q) return;
-    gpRecentQueriesRemember(q);
-  });
+  /* 찾던 말을 지우면 그 말을 '최근에 찾은 말'로 남긴다(찾기를 마칠 때 한 번).
+     blur(change) 때 남기면 칩 줄이 그 자리에서 생겨 아래 단추를 누르려던 손이 빗나간다. */
 
   /* v40.6 — 모임 사진 순서: 포인터로 끌어 놓기(손가락·마우스 공통) + 키보드 화살표.
      그리드가 다시 그려져도 듣는 곳은 #gp-photo-grid 하나라 그대로 산다. */
