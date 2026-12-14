@@ -17929,6 +17929,17 @@ document.addEventListener('DOMContentLoaded', () => {
      · 키보드·보조기기는 같은 손잡이에서 ArrowUp/ArrowDown 으로 한 칸씩 옮긴다. */
   const csRoomDrag = { active: false, key: '', from: -1, to: -1, pointerId: null, y: 0, moved: false, node: null, dropAt: 0 };
 
+  /** 끌고 있는 동안 쓸 스크롤 상자 — 손잡이가 들어 있는 가장 가까운 스크롤 구역(검색 시트 입력 구역). */
+  function csRoomDragScroller() {
+    if (!el.chatSearchOtherList) return null;
+    let p = el.chatSearchOtherList.parentElement;
+    while (p && p !== document.documentElement) {
+      if (p.scrollHeight > p.clientHeight + 2) return p;
+      p = p.parentElement;
+    }
+    return null;
+  }
+
   function csRoomDragClearHint() {
     if (!el.chatSearchOtherList) return;
     el.chatSearchOtherList.querySelectorAll('.chat-search-other-room.is-drop').forEach((n) => n.classList.remove('is-drop'));
@@ -17987,6 +17998,16 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!csRoomDrag.moved && Math.abs(dy) < 6) return;
       csRoomDrag.moved = true;
       if (csRoomDrag.node) csRoomDrag.node.style.transform = `translateY(${Math.max(-28, Math.min(28, dy))}px)`;
+      /* 목록이 길어 놓을 방이 구역 밖에 있으면 가장자리에서 그 구역을 스크롤한다. */
+      const sc = csRoomDragScroller();
+      if (sc) {
+        const sr = sc.getBoundingClientRect();
+        const edge = Math.min(64, Math.max(28, sr.height * 0.16));
+        let step = 0;
+        if (e.clientY < sr.top + edge) step = -Math.ceil((sr.top + edge - e.clientY) / 4);
+        else if (e.clientY > sr.bottom - edge) step = Math.ceil((e.clientY - (sr.bottom - edge)) / 4);
+        if (step) sc.scrollTop += Math.max(-18, Math.min(18, step));
+      }
       const under = document.elementFromPoint(e.clientX, e.clientY);
       const target = under && under.closest ? under.closest('[data-chat-search-other-room]') : null;
       csRoomDragClearHint();
