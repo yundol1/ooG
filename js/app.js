@@ -18005,18 +18005,23 @@ document.addEventListener('DOMContentLoaded', () => {
       csRoomDragEnd(true);
     });
     el.chatSearchOtherList.addEventListener('pointercancel', () => csRoomDragEnd(false));
-    /* 키보드 — 손잡이에서 ArrowUp/ArrowDown 으로 한 칸씩 옮긴다(포커스는 손잡이에 그대로). */
+    /* 키보드 — 손잡이에서 ArrowUp/ArrowDown 으로 한 칸씩, Home/End 로 맨 위·맨 아래로 옮긴다
+       (포커스는 손잡이에 그대로 남는다). */
     el.chatSearchOtherList.addEventListener('keydown', (e) => {
       const grip = e.target.closest && e.target.closest('[data-chat-search-room-grip]');
       if (!grip) return;
-      const dir = (e.key === 'ArrowUp') ? -1 : (e.key === 'ArrowDown') ? 1 : 0;
-      if (!dir) return;
-      e.preventDefault();
       const key = grip.dataset.chatSearchRoomGrip;
       const order = chatSearchPinnedRoomsLoad();
       const from = order.indexOf(key);
-      const to = from + dir;
-      if (from < 0 || to < 0 || to >= order.length) return;
+      if (from < 0) return;
+      let to = from;
+      if (e.key === 'ArrowUp') to = from - 1;
+      else if (e.key === 'ArrowDown') to = from + 1;
+      else if (e.key === 'Home') to = 0;
+      else if (e.key === 'End') to = order.length - 1;
+      else return;
+      e.preventDefault();
+      if (to < 0 || to >= order.length || to === from) return;
       moveChatSearchPinnedRoomTo(key, to);
     });
   }
@@ -18151,7 +18156,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="chat-search-other-head">
           <span class="chat-search-other-name" data-chat-search-other-name="${escapeHtml(room.key)}">${escapeHtml(room.label)}</span>
           ${room.pinnedRoom ? `<button class="chat-search-other-grip" type="button" data-chat-search-room-grip="${escapeHtml(room.key)}"
-                  aria-label="${escapeHtml(room.label)} 고정 순서 손잡이 · 끌거나 화살표 키로 옮기기">${ic('menu')}</button>` : ''}
+                  aria-label="${escapeHtml(room.label)} 고정 순서 손잡이 · 끌거나 화살표·Home/End 키로 옮기기">${ic('menu')}</button>` : ''}
           ${room.pinnedRoom ? `<button class="chat-search-other-room-move" type="button" data-chat-search-room-move="${escapeHtml(room.key)}"
                   data-chat-search-room-dir="-1" aria-label="${escapeHtml(room.label)} 고정 순서 위로"${at === 0 ? ' disabled' : ''}>&lsaquo;</button>
           <button class="chat-search-other-room-move" type="button" data-chat-search-room-move="${escapeHtml(room.key)}"
