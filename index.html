@@ -33,7 +33,7 @@
   <!-- ===== PWA (Sprint 5) — 홈 화면에 추가 · 앱처럼 실행 ===== -->
   <link rel="manifest" href="manifest.json">
   <!-- v39.9 (#27907) — 기기에 남은 옛 JS 를 알아채기 위한 표식(version.json 과 짝) -->
-  <meta name="oog-version" content="v40.15">
+  <meta name="oog-version" content="v40.16">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -2178,7 +2178,7 @@
           </div>
           <!-- v40.15 (52일차 · Sprint 52) — 최근에 찾은 말: 설명 검색으로 찾은 말을 칩으로 꺼내 다시 찾는다 -->
           <div class="gp-caption-recent" id="gp-caption-recent-row" hidden>
-            <span class="gp-caption-recent-label">최근에 찾은 말</span>
+            <span class="gp-caption-recent-label" id="gp-caption-recent-label">최근에 찾은 말 · 이 앨범만 기억해요</span>
             <div class="gp-caption-recent-list" id="gp-caption-recent-list" role="group" aria-label="최근에 찾은 말"><!-- JS --></div>
             <button class="gp-caption-recent-clear" id="btn-gp-caption-recent-clear" type="button"
                     aria-label="최근에 찾은 말 모두 지우기">전체 지우기</button>
@@ -2199,6 +2199,9 @@
                     aria-expanded="false" aria-controls="gp-bulk">설명 일괄 적용</button>
             <!-- v40.13 — 일괄 적용 직후 한 번 되돌리기(적용했을 때만 보인다) -->
             <button class="gp-caption-undo" id="btn-gp-bulk-undo" type="button" hidden>일괄 적용 되돌리기</button>
+            <!-- v40.16 — 찾은 사진만 앞으로 모아 새 순서로 저장 · 그 직후 한 번 되돌리기 -->
+            <button class="gp-caption-gather" id="btn-gp-gather" type="button" hidden>찾은 사진 앞으로 모아 저장</button>
+            <button class="gp-caption-undo" id="btn-gp-gather-undo" type="button" hidden>모아 두기 되돌리기</button>
             <button class="gp-caption-clear" id="btn-gp-caption-clear" type="button">설명 모두 지우기</button>
           </div>
           <!-- v40.12 — 설명 일괄 적용: 빈 칸만 / 전체 덮어쓰기 · 80자 -->
@@ -2663,6 +2666,12 @@
               <p class="chat-search-folder-board-title" id="chat-search-folder-board-title">
                 묶음 표시 한 번에 · 색과 아이콘을 골라 두면 묶음 칩과 저장한 말 칩에 그대로 보여요
               </p>
+              <!-- v40.16 — 묶음마다 구분되는 색·아이콘을 한 번에 기본값으로(직전 상태 한 번 되돌리기) -->
+              <div class="chat-search-folder-auto-row">
+                <button class="chat-search-folder-auto" id="btn-chat-search-folder-auto" type="button">기본값 한 번에</button>
+                <button class="chat-search-folder-auto-undo" id="btn-chat-search-folder-auto-undo" type="button" hidden>되돌리기</button>
+                <p class="chat-search-folder-auto-note" id="chat-search-folder-auto-note" role="status" hidden></p>
+              </div>
               <div class="chat-search-folder-board-list" id="chat-search-folder-board-list"><!-- JS --></div>
             </div>
             <div class="chat-search-pinned-chips" id="chat-search-pinned-chips" role="group" aria-label="저장한 검색어"></div>
@@ -2721,6 +2730,9 @@
       <div class="chat-search-remote" id="chat-search-remote" hidden>
         <span class="chat-search-remote-text" id="chat-search-remote-text">다른 방만 찾는 중</span>
         <button class="chat-search-remote-btn is-primary" id="btn-chat-search-remote-open" type="button">이 방 열기</button>
+        <!-- v40.16 — 찾던 말·기간을 그 방 검색 시트로 넘겨 바로 이어 찾는다 -->
+        <button class="chat-search-remote-btn" id="btn-chat-search-remote-sheet" type="button"
+                aria-label="이 방을 열고 찾던 말·기간 그대로 그 방 검색 시트 열기">그 방 검색 열기</button>
         <button class="chat-search-remote-btn" id="btn-chat-search-remote-close" type="button">그만 보기</button>
       </div>
       <!-- v40.12 — 날짜 머리의 '이 날짜만'으로 줄혔을 때 · 전체로 되돌린다 -->

@@ -32635,3 +32635,108 @@ body.chat-crop-preview-open { overflow: hidden; }
 }
 .chat-search-other-room-edge:disabled { opacity: 0.4; cursor: default; }
 .chat-search-other-room-edge:active { background: var(--fill-subtle); }
+
+/* =====================================================================
+   v40.16 (53일차 · Sprint 53)
+   ① 모임 앨범 — '최근에 찾은 말'은 앨범(모임)마다 따로 · 찾은 사진만 앞으로 모아 저장(44px)
+   ② 채팅 검색 — 묶음 색·아이콘 한 번에 기본값 배정 · 저장한 검색(말+날짜)도 묶음으로
+   ③ 다른 방 — 고정한 방 끌어서 순서(44px 손잡이) · 그 방 검색 시트로 넘기기
+   ===================================================================== */
+
+/* ① 찾은 사진만 앞으로 모아 새 순서로 저장 — 앨범 도구 줄의 한 단추(44px) */
+.gp-caption-gather {
+  min-height: var(--tap);
+  padding: 0 14px;
+  border: 1px solid var(--green-solid);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  color: var(--green-text);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-label);
+  font-family: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.gp-caption-gather[hidden] { display: none; }
+.gp-caption-gather:active { background: var(--fill-subtle); }
+
+/* ② 묶음 색·아이콘 한 번에 기본값 배정 — 편집 판 머리의 단추 두 개(각 44px) */
+.chat-search-folder-auto-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.chat-search-folder-auto {
+  flex: 0 0 auto;
+  min-height: var(--tap);
+  padding: 0 14px;
+  border: 1px solid var(--green-solid);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  color: var(--green-text);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-label);
+  font-family: inherit;
+  cursor: pointer;
+}
+.chat-search-folder-auto:active { background: var(--fill-subtle); }
+.chat-search-folder-auto-undo {
+  flex: 0 0 auto;
+  min-height: var(--tap);
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  color: var(--text-sub);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-label);
+  font-family: inherit;
+  cursor: pointer;
+}
+.chat-search-folder-auto-undo[hidden] { display: none; }
+.chat-search-folder-auto-undo:active { background: var(--fill-subtle); }
+.chat-search-folder-auto-note {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: var(--fs-small);
+  color: var(--text-sub);
+}
+.chat-search-folder-auto-note[hidden] { display: none; }
+
+/* ② 저장한 검색(말+날짜) 칩도 묶음 색 점·묶음 고르기를 함께 쓴다 */
+.chat-search-range-chip .chat-search-pinned-chip-dot { margin-left: 8px; }
+.chat-search-range-chip.is-folder .chat-search-range-text { padding-right: 6px; }
+
+/* ③ 고정한 방 손잡이 — 끌어서 순서 바꾸기(손가락 스크롤과 겹치지 않게 touch-action: none) */
+.chat-search-other-grip {
+  flex: 0 0 auto;
+  width: var(--tap);
+  min-width: var(--tap);
+  min-height: var(--tap);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  cursor: grab;
+  touch-action: none;
+}
+.chat-search-other-grip:active { background: var(--fill-subtle); cursor: grabbing; }
+.chat-search-other-room.is-dragging { opacity: 0.9; position: relative; }
+.chat-search-other-room.is-drop { outline: 2px solid var(--green-solid); outline-offset: -2px; border-radius: 12px; }
+
+/* ③ 그 방 검색 시트로 넘기기 — 떠 있는 막대의 단추도 44px 유지 */
+.chat-search-remote-btn { min-height: var(--tap); }
+
+/* v40.16 — 검색 시트의 입력·목록 구역(최근 검색어·묶음·다른 방·저장한 검색)이 화면보다 길어지면
+   그 구역 안에서 스크롤한다. (전에는 아래쪽 '다른 방'·'저장한 검색'이 화면 밖으로 밀려 닿지 않았다) */
+.chat-search-form {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 62dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
