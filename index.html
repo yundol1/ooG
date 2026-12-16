@@ -33,7 +33,7 @@
   <!-- ===== PWA (Sprint 5) — 홈 화면에 추가 · 앱처럼 실행 ===== -->
   <link rel="manifest" href="manifest.json">
   <!-- v39.9 (#27907) — 기기에 남은 옛 JS 를 알아채기 위한 표식(version.json 과 짝) -->
-  <meta name="oog-version" content="v40.16">
+  <meta name="oog-version" content="v40.17">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -43,7 +43,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2310B981'/%3E%3Ctext x='32' y='42' font-family='sans-serif' font-size='30' font-weight='800' fill='white' text-anchor='middle'%3EooG%3C/text%3E%3C/svg%3E">
   <meta name="description" content="ooG(우그) - 취미로 이어지는 사람과 모임">
   <title>ooG(우그) - 취미로 이어지는 사람과 모임</title>
-  <link rel="stylesheet" href="css/style.css?v=40.16">
+  <link rel="stylesheet" href="css/style.css?v=40.17">
 </head>
 <body>
   <noscript>
@@ -546,6 +546,17 @@
         </div>
         <!-- Sprint 17 — 쪽지를 보낸 직후 상대 프로필로 바로 이동 -->
         <div class="dm-sent-banner" id="dm-sent-banner" hidden></div>
+
+        <!-- v40.17 (54일차) — 검색 시트 밖(대화 목록)에서도 고정한 방을 끌어서 정렬한다.
+             검색 시트의 `고정`과 같은 순서(`oog.chatSearch.pinnedRooms.v1`)를 쓰고, 손잡이는 44px. -->
+        <section class="chat-pinned-rooms" id="chat-pinned-rooms" aria-labelledby="chat-pinned-title" hidden>
+          <div class="chat-section-head">
+            <h3 class="chat-section-title" id="chat-pinned-title">고정한 방</h3>
+            <span class="chat-section-sub" id="chat-pinned-count">0곳</span>
+          </div>
+          <p class="chat-pinned-hint">손잡이를 끌거나 화살표 키로 순서를 바꿔요 · 검색 시트의 ‘고정’과 같은 순서예요</p>
+          <div class="chat-pinned-list" id="chat-pinned-list" role="list"><!-- JS --></div>
+        </section>
 
         <!-- v35.2 — 모임 안 채팅방 탭: 단체방 + 멤버 1:1을 한 화면에서 오간다. -->
         <section class="chat-members" id="group-chat-members" aria-labelledby="group-chat-members-title" hidden>
@@ -2194,6 +2205,9 @@
           <div class="gp-caption-tools" id="gp-caption-tools" hidden>
             <button class="gp-caption-toggle" id="btn-gp-caption-toggle" type="button"
                     aria-expanded="true" aria-controls="gp-photo-captions">설명 접기</button>
+            <!-- v40.17 — 설명을 날짜·태그 묶음으로 모아 접어 보기 -->
+            <button class="gp-caption-toggle" id="btn-gp-caption-group" type="button"
+                    aria-pressed="false" hidden>묶음 보기</button>
             <!-- v40.12 — 여러 사진에 같은 설명을 한 번에(보이는 사진 N장) -->
             <button class="gp-caption-bulk" id="btn-gp-bulk-toggle" type="button"
                     aria-expanded="false" aria-controls="gp-bulk">설명 일괄 적용</button>
@@ -2666,6 +2680,8 @@
               <p class="chat-search-folder-board-title" id="chat-search-folder-board-title">
                 묶음 표시 한 번에 · 색과 아이콘을 골라 두면 묶음 칩과 저장한 말 칩에 그대로 보여요
               </p>
+              <!-- v40.17 — 새로 저장하는 검색이 들어갈 기본 묶음 (묶음 카드의 `기본으로` 로 정한다) -->
+              <p class="chat-search-folder-default-note" id="chat-search-folder-default-note" role="status">기본 묶음이 없어요 · 새로 저장하는 검색은 미분류로 들어가요</p>
               <!-- v40.16 — 묶음마다 구분되는 색·아이콘을 한 번에 기본값으로(직전 상태 한 번 되돌리기) -->
               <div class="chat-search-folder-auto-row">
                 <button class="chat-search-folder-auto" id="btn-chat-search-folder-auto" type="button">기본값 한 번에</button>
@@ -2689,6 +2705,19 @@
         </div>
         <div class="chat-search-other" id="chat-search-other" hidden>
           <p class="chat-search-other-title">다른 방 최근 검색어 · 누르면 이 방에서 찾아요</p>
+          <!-- v40.17 — 고정한 방을 이름 붙인 묶음(폴더)으로 나누기 -->
+          <div class="chat-search-room-folder-tools" id="chat-search-room-folder-tools" hidden>
+            <button class="chat-search-room-folder-mode" id="btn-chat-search-room-folder-mode" type="button"
+                    aria-pressed="false">방 묶음</button>
+            <button class="chat-search-room-folder-add" id="btn-chat-search-room-folder-add" type="button" hidden>+ 새 묶음</button>
+          </div>
+          <div class="chat-search-room-folder-create" id="chat-search-room-folder-create" hidden>
+            <input class="chat-search-room-folder-input" id="chat-search-room-folder-input" type="text" maxlength="12"
+                   placeholder="묶음 이름 (12자)" autocomplete="off" aria-label="방 묶음 이름">
+            <button class="chat-search-room-folder-btn is-primary" id="btn-chat-search-room-folder-create-go" type="button">만들기</button>
+            <button class="chat-search-room-folder-btn" id="btn-chat-search-room-folder-create-cancel" type="button">취소</button>
+          </div>
+          <div class="chat-search-room-folder-bar" id="chat-search-room-folder-bar" role="group" aria-label="고정한 방 묶음" hidden></div>
           <div class="chat-search-other-list" id="chat-search-other-list"><!-- JS --></div>
           <button class="chat-search-recent-clear chat-search-other-clear" id="btn-chat-search-other-clear" type="button">모든 방 지우기</button>
         </div>
@@ -2818,12 +2847,12 @@
     </div>
   </div>
 
-  <script src="js/icons.js?v=40.16"></script>
-  <script src="js/store.js?v=40.16"></script>
-  <script src="js/api.js?v=40.16"></script>
-  <script src="js/cloud.js?v=40.16"></script>
+  <script src="js/icons.js?v=40.17"></script>
+  <script src="js/store.js?v=40.17"></script>
+  <script src="js/api.js?v=40.17"></script>
+  <script src="js/cloud.js?v=40.17"></script>
   <!-- v40.5 — PDF 여러 쪽 미리보기(외부 라이브러리 없이 직접 그린다 · 번들에서도 그대로) -->
-  <script src="js/pdfmini.js?v=40.16"></script>
-  <script src="js/app.js?v=40.16"></script>
+  <script src="js/pdfmini.js?v=40.17"></script>
+  <script src="js/app.js?v=40.17"></script>
 </body>
 </html>
