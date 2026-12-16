@@ -18100,7 +18100,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const list = el.chatPinnedList;
     if (!box || !list) return;
     const rows = chatPinnedRoomRows();
-    const show = !isGroupMode() && rows.length > 0;
+    /* 가이드의 임시 디엠함 화면에서는 띄우지 않는다(가짜 화면 위에 실제 고정 방이 겹치지 않게). */
+    const guide = typeof guidePreviewKind === 'function' && guidePreviewKind() === 'dm';
+    const show = !isGroupMode() && !guide && rows.length > 0;
     box.hidden = !show;
     if (!show) { list.innerHTML = ''; return; }
     if (el.chatPinnedCount) el.chatPinnedCount.textContent = `${rows.length}곳`;
