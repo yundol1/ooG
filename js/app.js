@@ -17331,10 +17331,13 @@ document.addEventListener('DOMContentLoaded', () => {
     return { ok: true, defaultFolder: next, on: !!next };
   }
 
-  /** 새로 저장한 검색을 기본 묶음에 넣는다(묶음 필터를 골라 둔 경우는 그 묶음이 먼저다). */
+  /** 새로 저장한 검색을 기본 묶음에 넣는다.
+      · 묶음을 골라 두었으면 그 묶음이 먼저, `미분류`를 골라 두었으면 **기본 묶음도 쓰지 않는다**
+        (직접 '미분류'라고 고른 뜻을 덮지 않게). 그 밖에는 기본 묶음으로 들어간다. */
   function chatSearchAssignDefaultFolder(query) {
     const picked = chatSearchFolderById(chatSearchFolderFilter);
-    const folder = picked || chatSearchDefaultFolder();
+    const explicitNone = chatSearchFolderFilter === 'none';
+    const folder = picked || (explicitNone ? null : chatSearchDefaultFolder());
     const q = String(query || '').trim();
     if (!folder || !q) return '';
     chatSearchFolderAssign(q, folder.id);
@@ -17617,7 +17620,8 @@ document.addEventListener('DOMContentLoaded', () => {
       on = true;
       /* v40.16 — 묶음을 골라 둔 채 저장하면 그 묶음으로 바로 들어간다(칩과 숫자가 어긍나지 않게).
          v40.17 — 골라 둔 묶음이 없으면 **기본 묶음**으로 들어간다. */
-      const f = chatSearchFolderById(chatSearchFolderFilter) || chatSearchDefaultFolder();
+      const f = chatSearchFolderById(chatSearchFolderFilter)
+        || (chatSearchFolderFilter === 'none' ? null : chatSearchDefaultFolder());
       if (f) chatSearchRangeFolderAssign(c, f.id, k);
     }
     chatSearchRangeSave();
