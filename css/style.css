@@ -32299,16 +32299,16 @@ body.chat-crop-preview-open { overflow: hidden; }
 .chat-search-folder-chip[data-tone="violet"] { border-color: #D3C2F2; background: #E8DEFB; color: #3B1F63; }
 .chat-search-folder-chip[data-tone="slate"] { border-color: #C6CFD9; background: #E3E7EC; color: #24303C; }
 /* v40.17 — 묶음 8개까지 색이 겹치지 않게 두 톤 추가(라이트/다크 대비 10.3:1 · 8.4:1) */
-.chat-search-folder-chip[data-tone="rose"] { border-color: #F0C0CF; background: #FBD9E4; color: #5B1130; }
-.chat-search-folder-chip[data-tone="teal"] { border-color: #A9DCD5; background: #D2F0EC; color: #0C4A45; }
+.chat-search-folder-chip[data-tone="rose"] { border-color: #EFB6D2; background: #F9D2E4; color: #5A0F33; }
+.chat-search-folder-chip[data-tone="teal"] { border-color: #A6D6E6; background: #D0EDF5; color: #0B4050; }
 [data-theme="dark"] .chat-search-folder-chip[data-tone="mint"] { border-color: #2C5A45; background: #1C3A2E; color: #C9F2DD; }
 [data-theme="dark"] .chat-search-folder-chip[data-tone="sky"] { border-color: #2B4A6A; background: #1B2F45; color: #CFE6FF; }
 [data-theme="dark"] .chat-search-folder-chip[data-tone="amber"] { border-color: #6A4E22; background: #3B2C13; color: #FBE6BE; }
 [data-theme="dark"] .chat-search-folder-chip[data-tone="coral"] { border-color: #6B2B24; background: #3D1C17; color: #FFD8D1; }
 [data-theme="dark"] .chat-search-folder-chip[data-tone="violet"] { border-color: #4B3673; background: #2A1E43; color: #E6DAFF; }
 [data-theme="dark"] .chat-search-folder-chip[data-tone="slate"] { border-color: #3E4A57; background: #242D36; color: #DCE3EA; }
-[data-theme="dark"] .chat-search-folder-chip[data-tone="rose"] { border-color: #6E2F44; background: #3F1B28; color: #FFD5E2; }
-[data-theme="dark"] .chat-search-folder-chip[data-tone="teal"] { border-color: #24564F; background: #163B38; color: #CBF2ED; }
+[data-theme="dark"] .chat-search-folder-chip[data-tone="rose"] { border-color: #7A2A5B; background: #4A1638; color: #FFD5EC; }
+[data-theme="dark"] .chat-search-folder-chip[data-tone="teal"] { border-color: #1F5A66; background: #103B44; color: #C9F0FA; }
 .chat-search-folder-chip[data-tone][aria-pressed="true"] { box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.28); }
 [data-theme="dark"] .chat-search-folder-chip[data-tone][aria-pressed="true"] { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.45); }
 /* 묶음 표시 고르기 — 색 6 · 아이콘 6 (각 44px) */
@@ -32349,8 +32349,8 @@ body.chat-crop-preview-open { overflow: hidden; }
 .chat-search-folder-tone[data-tone="coral"] { background: #FBDDD8; color: #5E2018; }
 .chat-search-folder-tone[data-tone="violet"] { background: #E8DEFB; color: #3B1F63; }
 .chat-search-folder-tone[data-tone="slate"] { background: #E3E7EC; color: #24303C; }
-.chat-search-folder-tone[data-tone="rose"] { background: #FBD9E4; color: #5B1130; }
-.chat-search-folder-tone[data-tone="teal"] { background: #D2F0EC; color: #0C4A45; }
+.chat-search-folder-tone[data-tone="rose"] { background: #F9D2E4; color: #5A0F33; }
+.chat-search-folder-tone[data-tone="teal"] { background: #D0EDF5; color: #0B4050; }
 .chat-search-folder-tone[data-tone="none"] { background: var(--bg-elevated); color: var(--text-sub); border-color: var(--border); }
 [data-theme="dark"] .chat-search-folder-tone[data-tone="mint"] { background: #1C3A2E; color: #C9F2DD; }
 [data-theme="dark"] .chat-search-folder-tone[data-tone="sky"] { background: #1B2F45; color: #CFE6FF; }
@@ -32358,8 +32358,8 @@ body.chat-crop-preview-open { overflow: hidden; }
 [data-theme="dark"] .chat-search-folder-tone[data-tone="coral"] { background: #3D1C17; color: #FFD8D1; }
 [data-theme="dark"] .chat-search-folder-tone[data-tone="violet"] { background: #2A1E43; color: #E6DAFF; }
 [data-theme="dark"] .chat-search-folder-tone[data-tone="slate"] { background: #242D36; color: #DCE3EA; }
-[data-theme="dark"] .chat-search-folder-tone[data-tone="rose"] { background: #3F1B28; color: #FFD5E2; }
-[data-theme="dark"] .chat-search-folder-tone[data-tone="teal"] { background: #163B38; color: #CBF2ED; }
+[data-theme="dark"] .chat-search-folder-tone[data-tone="rose"] { background: #4A1638; color: #FFD5EC; }
+[data-theme="dark"] .chat-search-folder-tone[data-tone="teal"] { background: #103B44; color: #C9F0FA; }
 .chat-search-folder-tone[aria-pressed="true"] { border-color: var(--green-text); }
 .chat-search-folder-icon {
   width: var(--tap);
@@ -32471,16 +32471,16 @@ body.chat-crop-preview-open { overflow: hidden; }
 .chat-search-pinned-chip-dot[data-tone="coral"] { background: #B2453A; }
 .chat-search-pinned-chip-dot[data-tone="violet"] { background: #6B45A8; }
 .chat-search-pinned-chip-dot[data-tone="slate"] { background: #44525F; }
-.chat-search-pinned-chip-dot[data-tone="rose"] { background: #B03A63; }
-.chat-search-pinned-chip-dot[data-tone="teal"] { background: #0F7A72; }
+.chat-search-pinned-chip-dot[data-tone="rose"] { background: #B03A7C; }
+.chat-search-pinned-chip-dot[data-tone="teal"] { background: #0F6E86; }
 [data-theme="dark"] .chat-search-pinned-chip-dot[data-tone="mint"] { background: #6ED3A4; }
 [data-theme="dark"] .chat-search-pinned-chip-dot[data-tone="sky"] { background: #7FB6EA; }
 [data-theme="dark"] .chat-search-pinned-chip-dot[data-tone="amber"] { background: #E9C173; }
 [data-theme="dark"] .chat-search-pinned-chip-dot[data-tone="coral"] { background: #F09A8C; }
 [data-theme="dark"] .chat-search-pinned-chip-dot[data-tone="violet"] { background: #C0A0F0; }
 [data-theme="dark"] .chat-search-pinned-chip-dot[data-tone="slate"] { background: #B8C4CF; }
-[data-theme="dark"] .chat-search-pinned-chip-dot[data-tone="rose"] { background: #F0A0BE; }
-[data-theme="dark"] .chat-search-pinned-chip-dot[data-tone="teal"] { background: #6ED9CE; }
+[data-theme="dark"] .chat-search-pinned-chip-dot[data-tone="rose"] { background: #F0A0D4; }
+[data-theme="dark"] .chat-search-pinned-chip-dot[data-tone="teal"] { background: #6ED2EA; }
 
 /* =====================================================================
    v40.15 (52일차 · Sprint 52)
